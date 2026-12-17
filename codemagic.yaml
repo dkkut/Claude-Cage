@@ -1,6 +1,7 @@
 
 
 
+
 workflows:
   claude-cage-ios:
     name: Claude Cage - iOS IPA
@@ -40,7 +41,6 @@ workflows:
       - name: Install UI dependencies
         script: |
           set -euo pipefail
-
           npm ci --prefix ui
 
       - name: Install Go
@@ -55,13 +55,10 @@ workflows:
           echo "Downloading Go ${GO_VERSION}..."
 
           curl -fL "$GO_URL" -o "$GO_ARCHIVE"
-
           echo "$GO_SHA256  $GO_ARCHIVE" | shasum -a 256 -c -
 
           mkdir -p "$HOME/sdk"
-
           rm -rf "$HOME/sdk/go"
-
           tar -C "$HOME/sdk" -xzf "$GO_ARCHIVE"
 
           echo "GOROOT=$HOME/sdk/go" >> "$CM_ENV"
@@ -71,7 +68,6 @@ workflows:
           export PATH="$GOROOT/bin:$PATH"
 
           go version
-
           test "$(go env GOVERSION)" = "go${GO_VERSION}"
 
       - name: Diagnose Go modules
@@ -83,28 +79,23 @@ workflows:
           export GOTOOLCHAIN=local
           export GOPROXY=https://proxy.golang.org,direct
 
-          echo "===== Current directory ====="
-          pwd
-
           echo "===== Root go.mod ====="
           sed -n '1,25p' go.mod
 
           echo "===== Bindings go.mod ====="
           sed -n '1,80p' mobile/bindings/go.mod
 
-          echo "===== Go module environment ====="
           cd mobile/bindings
+
+          echo "===== Go module environment ====="
           go env GOMOD GOPATH GOROOT GOOS GOARCH
 
           echo "===== Go module diagnostic ====="
 
           set +e
-
           GOOS=darwin GOARCH=arm64 go list -x -m -json -tags=ios all \
             > /tmp/ios-golist.log 2>&1
-
           STATUS=$?
-
           set -e
 
           cat /tmp/ios-golist.log
@@ -158,9 +149,7 @@ workflows:
           echo "Executable: $APP_EXECUTABLE"
 
           echo "===== Binary architectures ====="
-
           lipo -archs "$APP_PATH/$APP_EXECUTABLE"
-
           lipo -archs "$APP_PATH/$APP_EXECUTABLE" | grep -q arm64
 
       - name: Package unsigned IPA
@@ -184,15 +173,12 @@ workflows:
           PACKAGE_DIR="$OUTPUT_DIR/package"
 
           rm -rf "$PACKAGE_DIR"
-
           mkdir -p "$PACKAGE_DIR/Payload"
 
           ditto "$APP_PATH" "$PACKAGE_DIR/Payload/CageMobile.app"
 
           cd "$PACKAGE_DIR"
-
           zip -qry "$OLDPWD/Claude-Cage-unsigned.ipa" Payload
-
           cd "$OLDPWD"
 
           IPA_PATH="$OUTPUT_DIR/Claude-Cage-unsigned.ipa"
@@ -200,7 +186,6 @@ workflows:
           test -s "$IPA_PATH"
 
           echo "===== IPA validation ====="
-
           unzip -t "$IPA_PATH"
 
           echo "===== IPA created ====="
@@ -213,4 +198,5 @@ workflows:
 
     publishing:
       email:
-        recipients: []
+        recipients:
+          - skymessenger.tp@gmail.com
