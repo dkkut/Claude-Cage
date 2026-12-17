@@ -1,0 +1,83 @@
+format_version: '13'
+default_step_lib_source: https://github.com/bitrise-io/bitrise-steplib.git
+project_type: other
+
+workflows:
+  ios-unsigned-ipa:
+    title: Claude Cage iOS - unsigned IPA
+    description: Run the upstream iOS build script first, then package its device app for Sideloadly.
+    steps:
+      - git-clone@8: {}
+
+      - script@1:
+          title: Install build prerequisites
+          inputs:
+            - content: |-
+                set -euo pipefail
+
+                brew install node@24 go
+
+                export PATH="$(brew --prefix node@24)/bin:$PATH"
+                node --version
+                go version
+                xcodebuild -version
+                xcrun --sdk iphoneos --show-sdk-path
+
+      - script@1:
+          title: Build official Cage iOS target and XCFramework
+          inputs:
+            - content: |-
+                set -euo pipefail
+                cd "$BITRISE_SOURCE_DIR"
+
+                npm ci --prefix ui
+
+                export CAGE_APP_ID="com.dkkut.claudecage"
+                bash mobile/build.sh ios
+
+                FRAMEWORK="mobile/.build/ios/Cagemobile.xcframework"
+                APP="mobile/.build/ios/products/Debug-iphoneos/CageMobile.app"
+
+                if [ ! -d "$FRAMEWORK" ]; then
+                  echo "Missing framework: $FRAMEWORK"
+                  echo "Generated frameworks:"
+                  find mobile/.build/ios -maxdepth 5 -name '*.xcframework' -print || true
+                  exit 1
+                fi
+
+                if [ ! -d "$APP" ]; then
+                  echo "Missing device app: $APP"
+                  echo "Generated apps:"
+                  find mobile/.build/ios -maxdepth 7 -name '*.app' -print || true
+                  exit 1
+                fi
+
+                test -f "$APP/Info.plist"
+                /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+
+      - script@1:
+          title: Package unsigned IPA for Sideloadly
+          inputs:
+            - content: |-
+                set -euo pipefail
+                cd "$BITRISE_SOURCE_DIR"
+
+                APP="mobile/.build/ios/products/Debug-iphoneos/CageMobile.app"
+                test -d "$APP"
+
+                rm -rf "$BITRISE_DEPLOY_DIR/Payload"
+                mkdir -p "$BITRISE_DEPLOY_DIR/Payload"
+                ditto "$APP" "$BITRISE_DEPLOY_DIR/Payload/CageMobile.app"
+
+                cd "$BITRISE_DEPLOY_DIR"
+                /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload ClaudeCage-unsigned.ipa
+                /usr/bin/unzip -t ClaudeCage-unsigned.ipa
+                test -s ClaudeCage-unsigned.ipa
+
+                echo "IPA created: $BITRISE_DEPLOY_DIR/ClaudeCage-unsigned.ipa"
+
+      - deploy-to-bitrise-io@2: {}
+
+meta:
+  bitrise.io:
+    stack: osx-xcode-latest-stable
