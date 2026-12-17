@@ -1,13 +1,14 @@
 
+
 workflows:
-  claude-cage-ios-ipa:
-    name: Claude Cage - iOS unsigned IPA
-    max_build_duration: 120
+  claude-cage-ios:
+    name: Claude Cage - iPhone IPA
     instance_type: mac_mini_m2
+    max_build_duration: 120
 
     environment:
-      node: 24
       xcode: latest
+      node: v24.0.0
       vars:
         GOTOOLCHAIN: auto
 
@@ -15,13 +16,9 @@ workflows:
       - name: Check build environment
         script: |
           set -e
-          echo "=== macOS ==="
           sw_vers
-          echo "=== Xcode ==="
           xcodebuild -version
-          echo "=== Node ==="
           node --version
-          echo "=== Go ==="
           go version
 
       - name: Install UI dependencies
@@ -29,27 +26,42 @@ workflows:
           set -e
           npm ci --prefix ui
 
-
-      - name: Diagnose Go modules
+      - name: Apply gomobile compatibility fix
         script: |
           set -e
 
-          echo "=== Go version ==="
-          go version
-
-          echo "=== Root module ==="
           cd mobile/bindings
 
-          echo "=== Actual module file ==="
-          go env GOMOD
+          MOBILE_DIR="$(go list -m -f '{{.Dir}}' golang.org/x/mobile)"
+          BIND_FILE="$MOBILE_DIR/cmd/gomobile/bind.go"
 
-          echo "=== Module identity ==="
-          go list -m
+          if [ ! -f "$BIND_FILE" ]; then
+            echo "gomobile source file not found: $BIND_FILE"
+            exit 1
+          fi
 
-          echo "=== Check dependencies without modifying files ==="
-          go mod tidy -diff
+          chmod u+w "$BIND_FILE"
 
-      - name: Build mobile UI and iOS framework
+          python3 - "$BIND_FILE" <<'PY'
+          import pathlib
+          import sys
+
+          path = pathlib.Path(sys.argv[1])
+          source = path.read_text()
+
+          old = 'exec.Command("go", "list")'
+          new = 'exec.Command("go", "list", "-mod=mod")'
+
+          if new in source:
+              print("Compatibility fix already applied.")
+          elif old in source:
+              path.write_text(source.replace(old, new, 1))
+              print("Compatibility fix applied.")
+          else:
+              raise SystemExit("Unexpected gomobile source: cannot apply fix safely.")
+          PY
+
+      - name: Build iOS application
         script: |
           set -e
           bash mobile/build.sh ios
@@ -59,27 +71,24 @@ workflows:
           set -e
 
           PRODUCTS_DIR="mobile/.build/ios/products"
-          APP_PATH="$(find "$PRODUCTS_DIR" -type d -name '*.app' -prune -print -quit)"
+          APP_PATH="$(find "$PRODUCTS_DIR" -type d -name 'CageMobile.app' -prune -print -quit)"
 
           if [ -z "$APP_PATH" ]; then
-            echo "ERROR: No .app bundle found."
-            echo "Available build products:"
+            echo "CageMobile.app not found"
             find "$PRODUCTS_DIR" -maxdepth 5 -print || true
             exit 1
           fi
 
-          echo "Found app: $APP_PATH"
-
           IPA_DIR="mobile/.build/ios/unsigned-ipa"
           mkdir -p "$IPA_DIR/Payload"
 
-          rm -rf "$IPA_DIR/Payload/"*.app
+          rm -rf "$IPA_DIR/Payload/CageMobile.app"
           cp -R "$APP_PATH" "$IPA_DIR/Payload/"
 
           cd "$IPA_DIR"
-          zip -r -y ../Claude-Cage-unsigned.ipa Payload
+          zip -qry ../Claude-Cage-unsigned.ipa Payload
 
-          echo "=== IPA created ==="
+          echo "IPA successfully created:"
           ls -lh ../Claude-Cage-unsigned.ipa
 
     artifacts:
