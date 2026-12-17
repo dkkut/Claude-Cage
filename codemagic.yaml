@@ -1,74 +1,87 @@
+
 workflows:
   claude-cage-ios-ipa:
-    name: Claude Cage iOS - unsigned IPA
+    name: Claude Cage - iOS unsigned IPA
     max_build_duration: 120
     instance_type: mac_mini_m2
 
     environment:
+      node: 24
+      go: 1.26.10
       xcode: latest
 
     scripts:
-      - name: Check build tools
+      - name: Check environment
         script: |
-          set -euo pipefail
+          set -e
+          echo "=== macOS ==="
+          sw_vers
+          echo "=== Xcode ==="
           xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-path
-          node --version
+          echo "=== Go ==="
           go version
+          echo "=== Node ==="
+          node --version
+          npm --version
 
       - name: Install UI dependencies
         script: |
-          set -euo pipefail
+          set -e
           npm ci --prefix ui
+
+      - name: Diagnose Go modules
+        script: |
+          set -e
+          echo "=== Current directory ==="
+          pwd
+
+          echo "=== Root go.mod ==="
+          head -n 12 go.mod
+
+          echo "=== Bindings go.mod ==="
+          head -n 20 mobile/bindings/go.mod
+
+          echo "=== Go environment ==="
+          go env GOMOD GOWORK GO111MODULE GOPATH
+
+          echo "=== Bindings module check ==="
+          cd mobile/bindings
+          go list -m
+          go list -m all
 
       - name: Build mobile UI and iOS framework
         script: |
-          set -euo pipefail
+          set -e
           bash mobile/build.sh ios
 
-      - name: Build unsigned iPhone app
+      - name: Package unsigned IPA
         script: |
-          set -euo pipefail
-          xcodebuild \
-            -project mobile/ios/CageMobile.xcodeproj \
-            -scheme CageMobile \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath mobile/.build/ios/DerivedData \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            build
+          set -e
 
-      - name: Package unsigned IPA for Sideloadly
-        script: |
-          set -euo pipefail
+          APP_PATH="mobile/.build/ios/products/Debug-iphoneos/CageMobile.app"
+          IPA_DIR="mobile/.build/ios/unsigned-ipa"
+          PAYLOAD_DIR="$IPA_DIR/Payload"
 
-          APP="mobile/.build/ios/DerivedData/Build/Products/Release-iphoneos/CageMobile.app"
+          echo "Looking for app at: $APP_PATH"
 
-          if [ ! -d "$APP" ]; then
-            echo "CageMobile.app was not found at: $APP"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "ERROR: CageMobile.app was not found."
             echo "Available build products:"
-            find mobile/.build/ios -maxdepth 6 -name '*.app' -print || true
+            find mobile/.build/ios/products -maxdepth 4 -print || true
             exit 1
           fi
 
-          rm -rf "$CM_BUILD_DIR/Payload"
-          mkdir -p "$CM_BUILD_DIR/Payload"
-          cp -R "$APP" "$CM_BUILD_DIR/Payload/CageMobile.app"
+          rm -rf "$IPA_DIR"
+          mkdir -p "$PAYLOAD_DIR"
 
-          /usr/libexec/PlistBuddy \
-            -c 'Print :CFBundleIdentifier' \
-            "$CM_BUILD_DIR/Payload/CageMobile.app/Info.plist"
+          cp -R "$APP_PATH" "$PAYLOAD_DIR/"
+          cd "$IPA_DIR"
+          zip -r -y ../Claude-Cage-unsigned.ipa Payload
 
-          cd "$CM_BUILD_DIR"
-          /usr/bin/ditto -c -k --sequesterRsrc --keepParent \
-            Payload ClaudeCage-unsigned.ipa
-
-          /usr/bin/unzip -t ClaudeCage-unsigned.ipa
-          test -s ClaudeCage-unsigned.ipa
+          echo "Unsigned IPA created:"
+          ls -lh ../Claude-Cage-unsigned.ipa
 
     artifacts:
-      - ClaudeCage-unsigned.ipa
+      - mobile/.build/ios/Claude-Cage-unsigned.ipa
+      - mobile/.build/ios/products/**/*.app
       - mobile/.build/ios/**/*.xcframework
-      - mobile/.build/ios/DerivedData/Build/Products/Release-iphoneos/*.app
