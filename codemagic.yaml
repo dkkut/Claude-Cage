@@ -1,8 +1,5 @@
 
 
-
-
-
 workflows:
   claude-cage-ios:
     name: Claude Cage - iOS IPA
@@ -21,16 +18,22 @@ workflows:
         script: |
           set -euo pipefail
 
+          echo "===== macOS ====="
           sw_vers
+
+          echo "===== Xcode ====="
           xcodebuild -version
           xcodebuild -showsdks
 
+          echo "===== Node ====="
           node --version
           npm --version
 
+          echo "===== Go ====="
           go version
           go env GOROOT GOPATH GOMOD GOOS GOARCH
 
+          echo "===== iOS SDK ====="
           xcrun --sdk iphoneos --show-sdk-path
 
       - name: Install UI dependencies
@@ -46,6 +49,8 @@ workflows:
           GO_ARCHIVE="/tmp/go${GO_VERSION}.darwin-arm64.tar.gz"
           GO_URL="https://go.dev/dl/go${GO_VERSION}.darwin-arm64.tar.gz"
           GO_SHA256="8b4ad658d0e26c675a8ea1577dd19720e0abaa71d1b74745fb780e271889674d"
+
+          echo "Downloading Go ${GO_VERSION}..."
 
           curl -fL "$GO_URL" -o "$GO_ARCHIVE"
           echo "$GO_SHA256  $GO_ARCHIVE" | shasum -a 256 -c -
@@ -166,6 +171,8 @@ workflows:
             exit 1
           fi
 
+          echo "Application found: $APP_PATH"
+
           test -f "$APP_PATH/Info.plist"
 
           APP_EXECUTABLE=$(/usr/libexec/PlistBuddy \
@@ -182,37 +189,55 @@ workflows:
         script: |
           set -euo pipefail
 
-          PRODUCTS_DIR="mobile/.build/ios/products"
+          ROOT_DIR="$CM_BUILD_DIR"
+          OUTPUT_DIR="$ROOT_DIR/mobile/.build/ios"
+          PRODUCTS_DIR="$OUTPUT_DIR/products"
+          PACKAGE_DIR="$OUTPUT_DIR/package"
+          IPA_PATH="$OUTPUT_DIR/Claude-Cage-unsigned.ipa"
+
+          echo "===== Search for CageMobile.app ====="
 
           APP_PATH="$(find "$PRODUCTS_DIR" \
             -type d \
-            -name 'CageMobile.app' \
+            -name "CageMobile.app" \
             -prune \
             -print -quit)"
 
           if [ -z "$APP_PATH" ]; then
-            echo "ERROR: Application not found."
+            echo "ERROR: CageMobile.app not found"
+            find "$OUTPUT_DIR" -maxdepth 7 -print
             exit 1
           fi
 
-          OUTPUT_DIR="mobile/.build/ios"
-          PACKAGE_DIR="$OUTPUT_DIR/package"
+          echo "Found: $APP_PATH"
+
+          if [ ! -f "$APP_PATH/Info.plist" ]; then
+            echo "ERROR: Info.plist missing"
+            exit 1
+          fi
+
+          echo "===== Prepare IPA ====="
 
           rm -rf "$PACKAGE_DIR"
           mkdir -p "$PACKAGE_DIR/Payload"
 
           ditto "$APP_PATH" "$PACKAGE_DIR/Payload/CageMobile.app"
 
+          echo "===== Create IPA ====="
+
           cd "$PACKAGE_DIR"
-          zip -qry "$OLDPWD/Claude-Cage-unsigned.ipa" Payload
-          cd "$OLDPWD"
+          ditto -c -k --sequesterRsrc --keepParent Payload "$IPA_PATH"
 
-          IPA_PATH="$OUTPUT_DIR/Claude-Cage-unsigned.ipa"
+          echo "===== Validate IPA ====="
 
-          test -s "$IPA_PATH"
+          if [ ! -s "$IPA_PATH" ]; then
+            echo "ERROR: IPA file is empty or missing"
+            exit 1
+          fi
+
           unzip -t "$IPA_PATH"
 
-          echo "===== IPA created ====="
+          echo "===== SUCCESS ====="
           ls -lh "$IPA_PATH"
 
     artifacts:
