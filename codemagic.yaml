@@ -7,22 +7,22 @@ workflows:
 
     environment:
       node: 24
-      go: 1.26.10
       xcode: latest
+      vars:
+        GOTOOLCHAIN: auto
 
     scripts:
-      - name: Check environment
+      - name: Check build environment
         script: |
           set -e
           echo "=== macOS ==="
           sw_vers
           echo "=== Xcode ==="
           xcodebuild -version
-          echo "=== Go ==="
-          go version
           echo "=== Node ==="
           node --version
-          npm --version
+          echo "=== Go ==="
+          go version
 
       - name: Install UI dependencies
         script: |
@@ -32,8 +32,6 @@ workflows:
       - name: Diagnose Go modules
         script: |
           set -e
-          echo "=== Current directory ==="
-          pwd
 
           echo "=== Root go.mod ==="
           head -n 12 go.mod
@@ -42,12 +40,11 @@ workflows:
           head -n 20 mobile/bindings/go.mod
 
           echo "=== Go environment ==="
-          go env GOMOD GOWORK GO111MODULE GOPATH
+          go env GOMOD GOWORK GOTOOLCHAIN GOPATH
 
-          echo "=== Bindings module check ==="
+          echo "=== Bindings module ==="
           cd mobile/bindings
           go list -m
-          go list -m all
 
       - name: Build mobile UI and iOS framework
         script: |
@@ -58,27 +55,28 @@ workflows:
         script: |
           set -e
 
-          APP_PATH="mobile/.build/ios/products/Debug-iphoneos/CageMobile.app"
-          IPA_DIR="mobile/.build/ios/unsigned-ipa"
-          PAYLOAD_DIR="$IPA_DIR/Payload"
+          PRODUCTS_DIR="mobile/.build/ios/products"
+          APP_PATH="$(find "$PRODUCTS_DIR" -type d -name '*.app' -prune -print -quit)"
 
-          echo "Looking for app at: $APP_PATH"
-
-          if [ ! -d "$APP_PATH" ]; then
-            echo "ERROR: CageMobile.app was not found."
+          if [ -z "$APP_PATH" ]; then
+            echo "ERROR: No .app bundle found."
             echo "Available build products:"
-            find mobile/.build/ios/products -maxdepth 4 -print || true
+            find "$PRODUCTS_DIR" -maxdepth 5 -print || true
             exit 1
           fi
 
-          rm -rf "$IPA_DIR"
-          mkdir -p "$PAYLOAD_DIR"
+          echo "Found app: $APP_PATH"
 
-          cp -R "$APP_PATH" "$PAYLOAD_DIR/"
+          IPA_DIR="mobile/.build/ios/unsigned-ipa"
+          mkdir -p "$IPA_DIR/Payload"
+
+          rm -rf "$IPA_DIR/Payload/"*.app
+          cp -R "$APP_PATH" "$IPA_DIR/Payload/"
+
           cd "$IPA_DIR"
           zip -r -y ../Claude-Cage-unsigned.ipa Payload
 
-          echo "Unsigned IPA created:"
+          echo "=== IPA created ==="
           ls -lh ../Claude-Cage-unsigned.ipa
 
     artifacts:
