@@ -1,5 +1,3 @@
-
-
 workflows:
   claude-cage-ios:
     name: Claude Cage - iPhone IPA
@@ -10,86 +8,150 @@ workflows:
       xcode: latest
       node: v24.0.0
       vars:
-        GOTOOLCHAIN: auto
+        GOTOOLCHAIN: local
 
     scripts:
       - name: Check build environment
         script: |
-          set -e
+          set -euo pipefail
+
+          echo "=== macOS ==="
           sw_vers
+          echo "=== Architecture ==="
+          uname -m
+          echo "=== Xcode ==="
           xcodebuild -version
+          echo "=== Node.js ==="
           node --version
-          go version
+          echo "=== npm ==="
+          npm --version
+
+          if [ "$(uname -m)" != "arm64" ]; then
+            echo "ERROR: Expected Apple Silicon runner."
+            exit 1
+          fi
 
       - name: Install UI dependencies
         script: |
-          set -e
+          set -euo pipefail
+
+          echo "=== Install UI dependencies ==="
           npm ci --prefix ui
 
-      - name: Apply gomobile compatibility fix
+          echo "=== Verify Vite ==="
+          node -e "console.log(require('./ui/node_modules/vite/package.json').version)"
+
+      - name: Install Go and build iOS application
         script: |
-          set -e
+          set -euo pipefail
 
+          GO_VERSION="1.26.10"
+          GO_ARCHIVE="/tmp/go${GO_VERSION}.darwin-arm64.tar.gz"
+          GO_URL="https://go.dev/dl/go${GO_VERSION}.darwin-arm64.tar.gz"
+          GO_SHA256="0b5183492292ada170f9b561a834863808dd02edba599e4ad0e89899330020b3"
+
+          echo "=== Download Go ${GO_VERSION} ==="
+          curl -fL "$GO_URL" -o "$GO_ARCHIVE"
+
+          echo "=== Verify Go archive ==="
+          echo "$GO_SHA256  $GO_ARCHIVE" | shasum -a 256 -c -
+
+          echo "=== Install Go ==="
+          mkdir -p "$HOME/sdk"
+          rm -rf "$HOME/sdk/go"
+          tar -C "$HOME/sdk" -xzf "$GO_ARCHIVE"
+
+          export GOROOT="$HOME/sdk/go"
+          export PATH="$GOROOT/bin:$PATH"
+          export GOTOOLCHAIN=local
+
+          echo "=== Verify Go version ==="
+          go version
+          test "$(go env GOVERSION)" = "go${GO_VERSION}"
+
+          echo "=== Download Go dependencies ==="
           cd mobile/bindings
+          go mod download
 
-          MOBILE_DIR="$(go list -m -f '{{.Dir}}' golang.org/x/mobile)"
-          BIND_FILE="$MOBILE_DIR/cmd/gomobile/bind.go"
-
-          if [ ! -f "$BIND_FILE" ]; then
-            echo "gomobile source file not found: $BIND_FILE"
+          echo "=== Check iOS module graph ==="
+          if ! GOOS=darwin GOARCH=arm64 go list -m -json -tags=ios all > /tmp/ios-modules.json; then
+            echo "ERROR: iOS Go module graph failed."
+            echo "This is the diagnostic output needed to investigate gomobile."
             exit 1
           fi
 
-          chmod u+w "$BIND_FILE"
+          echo "=== iOS module graph OK ==="
+          echo "Modules found: $(grep -c '"Path":' /tmp/ios-modules.json || true)"
 
-          python3 - "$BIND_FILE" <<'PY'
-          import pathlib
-          import sys
+          cd ../..
 
-          path = pathlib.Path(sys.argv[1])
-          source = path.read_text()
-
-          old = 'exec.Command("go", "list")'
-          new = 'exec.Command("go", "list", "-mod=mod")'
-
-          if new in source:
-              print("Compatibility fix already applied.")
-          elif old in source:
-              path.write_text(source.replace(old, new, 1))
-              print("Compatibility fix applied.")
-          else:
-              raise SystemExit("Unexpected gomobile source: cannot apply fix safely.")
-          PY
-
-      - name: Build iOS application
-        script: |
-          set -e
+          echo "=== Build Claude Cage for iOS ==="
           bash mobile/build.sh ios
+
+          echo "=== Check Xcode output ==="
+          PRODUCTS_DIR="mobile/.build/ios/products"
+
+          if [ ! -d "$PRODUCTS_DIR" ]; then
+            echo "ERROR: Xcode products directory not found."
+            exit 1
+          fi
+
+          find "$PRODUCTS_DIR" -maxdepth 4 -name "CageMobile.app" -print
 
       - name: Package unsigned IPA
         script: |
-          set -e
+          set -euo pipefail
 
           PRODUCTS_DIR="mobile/.build/ios/products"
-          APP_PATH="$(find "$PRODUCTS_DIR" -type d -name 'CageMobile.app' -prune -print -quit)"
+          IPA_DIR="mobile/.build/ios/unsigned-ipa"
+          APP_PATH=""
+
+          echo "=== Locate CageMobile.app ==="
+
+          APP_PATH="$(find "$PRODUCTS_DIR" \
+            -type d \
+            -name "CageMobile.app" \
+            -prune \
+            -print \
+            -quit)"
 
           if [ -z "$APP_PATH" ]; then
-            echo "CageMobile.app not found"
-            find "$PRODUCTS_DIR" -maxdepth 5 -print || true
+            echo "ERROR: CageMobile.app not found."
+            find "$PRODUCTS_DIR" -maxdepth 6 -print || true
             exit 1
           fi
 
-          IPA_DIR="mobile/.build/ios/unsigned-ipa"
+          echo "Found: $APP_PATH"
+
+          if [ ! -s "$APP_PATH/Info.plist" ]; then
+            echo "ERROR: Info.plist is missing."
+            exit 1
+          fi
+
+          echo "=== Prepare IPA payload ==="
+          rm -rf "$IPA_DIR"
           mkdir -p "$IPA_DIR/Payload"
 
-          rm -rf "$IPA_DIR/Payload/CageMobile.app"
-          cp -R "$APP_PATH" "$IPA_DIR/Payload/"
+          ditto "$APP_PATH" "$IPA_DIR/Payload/CageMobile.app"
 
+          echo "=== Create IPA ==="
           cd "$IPA_DIR"
           zip -qry ../Claude-Cage-unsigned.ipa Payload
 
-          echo "IPA successfully created:"
-          ls -lh ../Claude-Cage-unsigned.ipa
+          cd ../..
+
+          IPA_PATH="mobile/.build/ios/Claude-Cage-unsigned.ipa"
+
+          if [ ! -s "$IPA_PATH" ]; then
+            echo "ERROR: IPA was not created."
+            exit 1
+          fi
+
+          echo "=== Verify IPA archive ==="
+          unzip -t "$IPA_PATH"
+
+          echo "=== IPA successfully created ==="
+          ls -lh "$IPA_PATH"
 
     artifacts:
       - mobile/.build/ios/Claude-Cage-unsigned.ipa
