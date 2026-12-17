@@ -29,22 +29,25 @@ workflows:
           set -e
           npm ci --prefix ui
 
+
       - name: Diagnose Go modules
         script: |
           set -e
 
-          echo "=== Root go.mod ==="
-          head -n 12 go.mod
+          echo "=== Go version ==="
+          go version
 
-          echo "=== Bindings go.mod ==="
-          head -n 20 mobile/bindings/go.mod
-
-          echo "=== Go environment ==="
-          go env GOMOD GOWORK GOTOOLCHAIN GOPATH
-
-          echo "=== Bindings module ==="
+          echo "=== Root module ==="
           cd mobile/bindings
+
+          echo "=== Actual module file ==="
+          go env GOMOD
+
+          echo "=== Module identity ==="
           go list -m
+
+          echo "=== Check dependencies without modifying files ==="
+          go mod tidy -diff
 
       - name: Build mobile UI and iOS framework
         script: |
