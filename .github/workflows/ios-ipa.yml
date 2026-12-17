@@ -1,0 +1,87 @@
+
+name: Build Claude Cage iOS IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: mobile/bindings/go.mod
+          cache-dependency-path: mobile/bindings/go.sum
+
+      - name: Install UI dependencies
+        run: npm ci --prefix ui
+
+      - name: Check Xcode
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Build iOS native framework
+        run: |
+          CAGE_APP_ID=com.dkkut.claudecage \
+            bash mobile/build.sh ios
+
+      - name: Build iPhone application
+        run: |
+          xcodebuild \
+            -project mobile/ios/CageMobile.xcodeproj \
+            -scheme CageMobile \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath mobile/.build/ios/DerivedData \
+            CAGE_APP_ID=com.dkkut.claudecage \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          APP="mobile/.build/ios/DerivedData/Build/Products/Release-iphoneos/CageMobile.app"
+
+          test -d "$APP"
+          test -f "$APP/Info.plist"
+
+          rm -rf Payload
+          mkdir Payload
+          cp -R "$APP" Payload/CageMobile.app
+
+          /usr/libexec/PlistBuddy \
+            -c 'Print :CFBundleIdentifier' \
+            Payload/CageMobile.app/Info.plist
+
+          ditto -c -k --sequesterRsrc --keepParent \
+            Payload ClaudeCage-unsigned.ipa
+
+          unzip -t ClaudeCage-unsigned.ipa
+          test -s ClaudeCage-unsigned.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Claude-Cage-iOS-IPA
+          path: ClaudeCage-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
