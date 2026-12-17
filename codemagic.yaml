@@ -1,0 +1,74 @@
+workflows:
+  claude-cage-ios-ipa:
+    name: Claude Cage iOS - unsigned IPA
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+
+    environment:
+      xcode: latest
+
+    scripts:
+      - name: Check build tools
+        script: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          node --version
+          go version
+
+      - name: Install UI dependencies
+        script: |
+          set -euo pipefail
+          npm ci --prefix ui
+
+      - name: Build mobile UI and iOS framework
+        script: |
+          set -euo pipefail
+          bash mobile/build.sh ios
+
+      - name: Build unsigned iPhone app
+        script: |
+          set -euo pipefail
+          xcodebuild \
+            -project mobile/ios/CageMobile.xcodeproj \
+            -scheme CageMobile \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath mobile/.build/ios/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Package unsigned IPA for Sideloadly
+        script: |
+          set -euo pipefail
+
+          APP="mobile/.build/ios/DerivedData/Build/Products/Release-iphoneos/CageMobile.app"
+
+          if [ ! -d "$APP" ]; then
+            echo "CageMobile.app was not found at: $APP"
+            echo "Available build products:"
+            find mobile/.build/ios -maxdepth 6 -name '*.app' -print || true
+            exit 1
+          fi
+
+          rm -rf "$CM_BUILD_DIR/Payload"
+          mkdir -p "$CM_BUILD_DIR/Payload"
+          cp -R "$APP" "$CM_BUILD_DIR/Payload/CageMobile.app"
+
+          /usr/libexec/PlistBuddy \
+            -c 'Print :CFBundleIdentifier' \
+            "$CM_BUILD_DIR/Payload/CageMobile.app/Info.plist"
+
+          cd "$CM_BUILD_DIR"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent \
+            Payload ClaudeCage-unsigned.ipa
+
+          /usr/bin/unzip -t ClaudeCage-unsigned.ipa
+          test -s ClaudeCage-unsigned.ipa
+
+    artifacts:
+      - ClaudeCage-unsigned.ipa
+      - mobile/.build/ios/**/*.xcframework
+      - mobile/.build/ios/DerivedData/Build/Products/Release-iphoneos/*.app
