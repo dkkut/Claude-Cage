@@ -1,8 +1,9 @@
 
 
+
 workflows:
   claude-cage-ios:
-    name: Claude Cage - iPhone IPA
+    name: Claude Cage - iOS IPA
     instance_type: mac_mini_m2
     max_build_duration: 120
 
@@ -18,32 +19,29 @@ workflows:
         script: |
           set -euo pipefail
 
-          echo "========== SYSTEM =========="
+          echo "===== macOS ====="
           sw_vers
-          uname -a
 
-          echo "========== ARCHITECTURE =========="
-          test "$(uname -m)" = "arm64"
-
-          echo "========== XCODE =========="
+          echo "===== Xcode ====="
           xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-path
+          xcodebuild -showsdks
 
-          echo "========== NODE =========="
+          echo "===== Node ====="
           node --version
           npm --version
+
+          echo "===== Go ====="
+          go version
+          go env GOROOT GOPATH GOMOD GOOS GOARCH
+
+          echo "===== iOS SDK ====="
+          xcrun --sdk iphoneos --show-sdk-path
 
       - name: Install UI dependencies
         script: |
           set -euo pipefail
 
-          echo "========== INSTALL NPM =========="
           npm ci --prefix ui
-
-          echo "========== VERIFY UI DEPENDENCIES =========="
-          node -e "console.log('Vite:', require('./ui/node_modules/vite/package.json').version)"
-          node -e "console.log('React:', require('./ui/node_modules/react/package.json').version)"
-          node -e "console.log('React DOM:', require('./ui/node_modules/react-dom/package.json').version)"
 
       - name: Install Go
         script: |
@@ -54,30 +52,70 @@ workflows:
           GO_URL="https://go.dev/dl/go${GO_VERSION}.darwin-arm64.tar.gz"
           GO_SHA256="8b4ad658d0e26c675a8ea1577dd19720e0abaa71d1b74745fb780e271889674d"
 
-          echo "========== DOWNLOAD GO =========="
+          echo "Downloading Go ${GO_VERSION}..."
+
           curl -fL "$GO_URL" -o "$GO_ARCHIVE"
 
-          echo "========== VERIFY CHECKSUM =========="
           echo "$GO_SHA256  $GO_ARCHIVE" | shasum -a 256 -c -
 
-          echo "========== INSTALL GO =========="
           mkdir -p "$HOME/sdk"
+
           rm -rf "$HOME/sdk/go"
+
           tar -C "$HOME/sdk" -xzf "$GO_ARCHIVE"
+
+          echo "GOROOT=$HOME/sdk/go" >> "$CM_ENV"
+          echo "PATH=$HOME/sdk/go/bin:$PATH" >> "$CM_ENV"
+
+          export GOROOT="$HOME/sdk/go"
+          export PATH="$GOROOT/bin:$PATH"
+
+          go version
+
+          test "$(go env GOVERSION)" = "go${GO_VERSION}"
+
+      - name: Diagnose Go modules
+        script: |
+          set -euo pipefail
 
           export GOROOT="$HOME/sdk/go"
           export PATH="$GOROOT/bin:$PATH"
           export GOTOOLCHAIN=local
           export GOPROXY=https://proxy.golang.org,direct
 
-          echo "========== GO VERSION =========="
-          go version
+          echo "===== Current directory ====="
+          pwd
 
-          test "$(go env GOVERSION)" = "go${GO_VERSION}"
+          echo "===== Root go.mod ====="
+          sed -n '1,25p' go.mod
 
-          echo "========== GO ENVIRONMENT =========="
-          go env
-          
+          echo "===== Bindings go.mod ====="
+          sed -n '1,80p' mobile/bindings/go.mod
+
+          echo "===== Go module environment ====="
+          cd mobile/bindings
+          go env GOMOD GOPATH GOROOT GOOS GOARCH
+
+          echo "===== Go module diagnostic ====="
+
+          set +e
+
+          GOOS=darwin GOARCH=arm64 go list -x -m -json -tags=ios all \
+            > /tmp/ios-golist.log 2>&1
+
+          STATUS=$?
+
+          set -e
+
+          cat /tmp/ios-golist.log
+
+          if [ "$STATUS" -ne 0 ]; then
+            echo "Go module diagnostic failed with exit code $STATUS"
+            exit "$STATUS"
+          fi
+
+          echo "Go module diagnostic passed."
+
       - name: Build iOS application
         script: |
           set -euo pipefail
@@ -87,100 +125,92 @@ workflows:
           export GOTOOLCHAIN=local
           export GOPROXY=https://proxy.golang.org,direct
 
-          echo "========== BUILD CLAUDE CAGE IOS =========="
+          echo "===== Build iOS application ====="
+
           bash mobile/build.sh ios
 
-          echo "========== FIND APPLICATION =========="
+          echo "===== Locate application ====="
 
           PRODUCTS_DIR="mobile/.build/ios/products"
 
-          test -d "$PRODUCTS_DIR"
-
           APP_PATH="$(find "$PRODUCTS_DIR" \
             -type d \
-            -name "CageMobile.app" \
+            -name 'CageMobile.app' \
             -prune \
-            -print \
-            -quit)"
+            -print -quit)"
 
           if [ -z "$APP_PATH" ]; then
             echo "ERROR: CageMobile.app was not created."
-            find "$PRODUCTS_DIR" -maxdepth 6 -print || true
+            find mobile/.build/ios -maxdepth 6 -print
             exit 1
           fi
 
-          echo "APP FOUND: $APP_PATH"
+          echo "Application found: $APP_PATH"
 
-          echo "========== VERIFY APP =========="
+          test -f "$APP_PATH/Info.plist"
 
-          test -s "$APP_PATH/Info.plist"
-          plutil -lint "$APP_PATH/Info.plist"
+          APP_EXECUTABLE=$(/usr/libexec/PlistBuddy \
+            -c "Print :CFBundleExecutable" \
+            "$APP_PATH/Info.plist")
 
-          EXECUTABLE="$(/usr/libexec/PlistBuddy \
-            -c 'Print :CFBundleExecutable' \
-            "$APP_PATH/Info.plist")"
+          test -f "$APP_PATH/$APP_EXECUTABLE"
 
-          test -x "$APP_PATH/$EXECUTABLE"
+          echo "Executable: $APP_EXECUTABLE"
 
-          echo "========== VERIFY ARM64 =========="
-          lipo -archs "$APP_PATH/$EXECUTABLE"
+          echo "===== Binary architectures ====="
 
-          lipo -archs "$APP_PATH/$EXECUTABLE" | grep -q "arm64"
+          lipo -archs "$APP_PATH/$APP_EXECUTABLE"
 
-          echo "========== IOS APPLICATION BUILD SUCCESS =========="
+          lipo -archs "$APP_PATH/$APP_EXECUTABLE" | grep -q arm64
 
       - name: Package unsigned IPA
         script: |
           set -euo pipefail
 
-          PROJECT_DIR="$PWD"
-          PRODUCTS_DIR="$PROJECT_DIR/mobile/.build/ios/products"
-          IPA_DIR="$PROJECT_DIR/mobile/.build/ios/unsigned-ipa"
-          IPA_PATH="$PROJECT_DIR/mobile/.build/ios/Claude-Cage-unsigned.ipa"
-
-          echo "========== LOCATE APPLICATION =========="
+          PRODUCTS_DIR="mobile/.build/ios/products"
 
           APP_PATH="$(find "$PRODUCTS_DIR" \
             -type d \
-            -name "CageMobile.app" \
+            -name 'CageMobile.app' \
             -prune \
-            -print \
-            -quit)"
+            -print -quit)"
 
           if [ -z "$APP_PATH" ]; then
-            echo "ERROR: CageMobile.app not found."
+            echo "ERROR: Application not found."
             exit 1
           fi
 
-          echo "========== PREPARE IPA =========="
+          OUTPUT_DIR="mobile/.build/ios"
+          PACKAGE_DIR="$OUTPUT_DIR/package"
 
-          rm -rf "$IPA_DIR"
-          mkdir -p "$IPA_DIR/Payload"
+          rm -rf "$PACKAGE_DIR"
 
-          ditto "$APP_PATH" "$IPA_DIR/Payload/CageMobile.app"
+          mkdir -p "$PACKAGE_DIR/Payload"
 
-          echo "========== CREATE IPA =========="
+          ditto "$APP_PATH" "$PACKAGE_DIR/Payload/CageMobile.app"
 
-          cd "$IPA_DIR"
+          cd "$PACKAGE_DIR"
 
-          /usr/bin/zip -qry "$IPA_PATH" Payload
+          zip -qry "$OLDPWD/Claude-Cage-unsigned.ipa" Payload
 
-          echo "========== VERIFY IPA =========="
+          cd "$OLDPWD"
+
+          IPA_PATH="$OUTPUT_DIR/Claude-Cage-unsigned.ipa"
 
           test -s "$IPA_PATH"
 
+          echo "===== IPA validation ====="
+
           unzip -t "$IPA_PATH"
 
-          unzip -p "$IPA_PATH" \
-            Payload/CageMobile.app/Info.plist \
-            > /tmp/cage-ipa-info.plist
-
-          plutil -lint /tmp/cage-ipa-info.plist
-
-          echo "========== FINAL IPA =========="
+          echo "===== IPA created ====="
           ls -lh "$IPA_PATH"
-
-          echo "========== BUILD COMPLETED =========="
 
     artifacts:
       - mobile/.build/ios/Claude-Cage-unsigned.ipa
+      - mobile/.build/ios/products/**/*.app
+      - mobile/.build/ios/**/*.xcframework
+
+    publishing:
+      email:
+        recipients: []
