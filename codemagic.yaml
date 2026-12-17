@@ -2,6 +2,7 @@
 
 
 
+
 workflows:
   claude-cage-ios:
     name: Claude Cage - iOS IPA
@@ -20,22 +21,16 @@ workflows:
         script: |
           set -euo pipefail
 
-          echo "===== macOS ====="
           sw_vers
-
-          echo "===== Xcode ====="
           xcodebuild -version
           xcodebuild -showsdks
 
-          echo "===== Node ====="
           node --version
           npm --version
 
-          echo "===== Go ====="
           go version
           go env GOROOT GOPATH GOMOD GOOS GOARCH
 
-          echo "===== iOS SDK ====="
           xcrun --sdk iphoneos --show-sdk-path
 
       - name: Install UI dependencies
@@ -51,8 +46,6 @@ workflows:
           GO_ARCHIVE="/tmp/go${GO_VERSION}.darwin-arm64.tar.gz"
           GO_URL="https://go.dev/dl/go${GO_VERSION}.darwin-arm64.tar.gz"
           GO_SHA256="8b4ad658d0e26c675a8ea1577dd19720e0abaa71d1b74745fb780e271889674d"
-
-          echo "Downloading Go ${GO_VERSION}..."
 
           curl -fL "$GO_URL" -o "$GO_ARCHIVE"
           echo "$GO_SHA256  $GO_ARCHIVE" | shasum -a 256 -c -
@@ -70,6 +63,51 @@ workflows:
           go version
           test "$(go env GOVERSION)" = "go${GO_VERSION}"
 
+      - name: Fix local Go module references
+        script: |
+          set -euo pipefail
+
+          export GOROOT="$HOME/sdk/go"
+          export PATH="$GOROOT/bin:$PATH"
+          export GOTOOLCHAIN=local
+          export GOPROXY=https://proxy.golang.org,direct
+
+          cd mobile/bindings
+
+          echo "===== Original bindings go.mod ====="
+          cat go.mod
+
+          if ! grep -q '^replace github.com/Lee-xeo/Claude-Cage/shared ' go.mod; then
+            cat >> go.mod <<'EOF'
+
+          replace github.com/Lee-xeo/Claude-Cage/shared => ../../shared
+          replace github.com/Code-Hex/vz/v3 => ../../third_party/vz
+          replace github.com/containers/gvisor-tap-vsock => ../../third_party/gvisor-tap-vsock
+          replace github.com/lima-vm/lima/v2 => ../../third_party/lima
+          replace github.com/lima-vm/sshocker => ../../third_party/sshocker
+          replace github.com/pkg/sftp => ../../third_party/sftp
+          EOF
+          fi
+
+          echo "===== Updated bindings go.mod ====="
+          cat go.mod
+
+          echo "===== Check local module directories ====="
+
+          for dir in \
+            ../../shared \
+            ../../third_party/vz \
+            ../../third_party/gvisor-tap-vsock \
+            ../../third_party/lima \
+            ../../third_party/sshocker \
+            ../../third_party/sftp
+          do
+            if [ ! -d "$dir" ]; then
+              echo "ERROR: Missing directory: $dir"
+              exit 1
+            fi
+          done
+
       - name: Diagnose Go modules
         script: |
           set -euo pipefail
@@ -79,29 +117,23 @@ workflows:
           export GOTOOLCHAIN=local
           export GOPROXY=https://proxy.golang.org,direct
 
-          echo "===== Root go.mod ====="
-          sed -n '1,25p' go.mod
-
-          echo "===== Bindings go.mod ====="
-          sed -n '1,80p' mobile/bindings/go.mod
-
           cd mobile/bindings
-
-          echo "===== Go module environment ====="
-          go env GOMOD GOPATH GOROOT GOOS GOARCH
 
           echo "===== Go module diagnostic ====="
 
           set +e
+
           GOOS=darwin GOARCH=arm64 go list -x -m -json -tags=ios all \
             > /tmp/ios-golist.log 2>&1
+
           STATUS=$?
+
           set -e
 
           cat /tmp/ios-golist.log
 
           if [ "$STATUS" -ne 0 ]; then
-            echo "Go module diagnostic failed with exit code $STATUS"
+            echo "Go module diagnostic failed: $STATUS"
             exit "$STATUS"
           fi
 
@@ -120,8 +152,6 @@ workflows:
 
           bash mobile/build.sh ios
 
-          echo "===== Locate application ====="
-
           PRODUCTS_DIR="mobile/.build/ios/products"
 
           APP_PATH="$(find "$PRODUCTS_DIR" \
@@ -136,8 +166,6 @@ workflows:
             exit 1
           fi
 
-          echo "Application found: $APP_PATH"
-
           test -f "$APP_PATH/Info.plist"
 
           APP_EXECUTABLE=$(/usr/libexec/PlistBuddy \
@@ -145,8 +173,6 @@ workflows:
             "$APP_PATH/Info.plist")
 
           test -f "$APP_PATH/$APP_EXECUTABLE"
-
-          echo "Executable: $APP_EXECUTABLE"
 
           echo "===== Binary architectures ====="
           lipo -archs "$APP_PATH/$APP_EXECUTABLE"
@@ -184,8 +210,6 @@ workflows:
           IPA_PATH="$OUTPUT_DIR/Claude-Cage-unsigned.ipa"
 
           test -s "$IPA_PATH"
-
-          echo "===== IPA validation ====="
           unzip -t "$IPA_PATH"
 
           echo "===== IPA created ====="
