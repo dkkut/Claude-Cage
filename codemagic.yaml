@@ -1,4 +1,5 @@
 
+
 workflows:
   claude-cage-ios:
     name: Claude Cage - iPhone IPA
@@ -10,15 +11,19 @@ workflows:
       node: v24.0.0
       vars:
         GOTOOLCHAIN: local
+        GOPROXY: https://proxy.golang.org,direct
 
     scripts:
-      - name: Check build environment
+      - name: Check Apple build environment
         script: |
           set -euo pipefail
 
           echo "========== SYSTEM =========="
           sw_vers
           uname -a
+
+          echo "========== ARCHITECTURE =========="
+          test "$(uname -m)" = "arm64"
 
           echo "========== XCODE =========="
           xcodebuild -version
@@ -28,28 +33,19 @@ workflows:
           node --version
           npm --version
 
-          echo "========== ARCHITECTURE =========="
-          uname -m
-
-          if [ "$(uname -m)" != "arm64" ]; then
-            echo "ERROR: Expected Apple Silicon runner."
-            exit 1
-          fi
-
       - name: Install UI dependencies
         script: |
           set -euo pipefail
 
-          echo "========== NPM INSTALL =========="
+          echo "========== INSTALL NPM =========="
           npm ci --prefix ui
 
-          echo "========== CHECK VITE =========="
+          echo "========== VERIFY UI DEPENDENCIES =========="
           node -e "console.log('Vite:', require('./ui/node_modules/vite/package.json').version)"
-
-          echo "========== CHECK REACT =========="
           node -e "console.log('React:', require('./ui/node_modules/react/package.json').version)"
+          node -e "console.log('React DOM:', require('./ui/node_modules/react-dom/package.json').version)"
 
-      - name: Install Go and diagnose modules
+      - name: Install Go
         script: |
           set -euo pipefail
 
@@ -61,7 +57,7 @@ workflows:
           echo "========== DOWNLOAD GO =========="
           curl -fL "$GO_URL" -o "$GO_ARCHIVE"
 
-          echo "========== VERIFY GO =========="
+          echo "========== VERIFY CHECKSUM =========="
           echo "$GO_SHA256  $GO_ARCHIVE" | shasum -a 256 -c -
 
           echo "========== INSTALL GO =========="
@@ -76,49 +72,33 @@ workflows:
 
           echo "========== GO VERSION =========="
           go version
+
+          test "$(go env GOVERSION)" = "go${GO_VERSION}"
+
+          echo "========== GO ENVIRONMENT =========="
           go env
 
-          if [ "$(go env GOVERSION)" != "go${GO_VERSION}" ]; then
-            echo "ERROR: Incorrect Go version."
-            exit 1
-          fi
+      - name: Verify Go dependencies
+        script: |
+          set -euo pipefail
 
-          echo "========== ENTER BINDINGS =========="
+          export GOROOT="$HOME/sdk/go"
+          export PATH="$GOROOT/bin:$PATH"
+          export GOTOOLCHAIN=local
+          export GOPROXY=https://proxy.golang.org,direct
+
           cd mobile/bindings
 
           echo "========== GO.MOD =========="
           cat go.mod
 
           echo "========== DOWNLOAD MODULES =========="
-          if ! go mod download > /tmp/go-download.log 2>&1; then
-            cat /tmp/go-download.log
-            echo "ERROR: Go module download failed."
-            exit 1
-          fi
+          go mod download
 
-          cat /tmp/go-download.log
+          echo "========== VERIFY MODULE GRAPH =========="
+          go list -m all
 
-          echo "========== CHECK MODULE GRAPH =========="
-
-          if GOOS=darwin GOARCH=arm64 go list -x -m -json -tags=ios all \
-            > /tmp/ios-modules.log 2>&1; then
-
-            echo "========== MODULE GRAPH SUCCESS =========="
-            grep '"Path":' /tmp/ios-modules.log | head -40 || true
-
-          else
-            echo "========== ACTUAL GO ERROR =========="
-            cat /tmp/ios-modules.log
-
-            echo "========== GO ENVIRONMENT =========="
-            go env
-
-            echo "========== GO MOD GRAPH =========="
-            go mod graph 2>&1 || true
-
-            echo "ERROR: iOS module graph failed."
-            exit 1
-          fi
+          echo "========== DEPENDENCIES VERIFIED =========="
 
       - name: Build iOS application
         script: |
@@ -129,24 +109,14 @@ workflows:
           export GOTOOLCHAIN=local
           export GOPROXY=https://proxy.golang.org,direct
 
-          echo "========== BUILD UI AND IOS =========="
-
+          echo "========== BUILD CLAUDE CAGE IOS =========="
           bash mobile/build.sh ios
 
-          echo "========== CHECK BUILD OUTPUT =========="
+          echo "========== FIND APPLICATION =========="
 
           PRODUCTS_DIR="mobile/.build/ios/products"
 
-          if [ ! -d "$PRODUCTS_DIR" ]; then
-            echo "ERROR: Xcode products directory not found."
-            exit 1
-          fi
-
-          find "$PRODUCTS_DIR" \
-            -type d \
-            -name "CageMobile.app" \
-            -prune \
-            -print
+          test -d "$PRODUCTS_DIR"
 
           APP_PATH="$(find "$PRODUCTS_DIR" \
             -type d \
@@ -163,6 +133,24 @@ workflows:
 
           echo "APP FOUND: $APP_PATH"
 
+          echo "========== VERIFY APP =========="
+
+          test -s "$APP_PATH/Info.plist"
+          plutil -lint "$APP_PATH/Info.plist"
+
+          EXECUTABLE="$(/usr/libexec/PlistBuddy \
+            -c 'Print :CFBundleExecutable' \
+            "$APP_PATH/Info.plist")"
+
+          test -x "$APP_PATH/$EXECUTABLE"
+
+          echo "========== VERIFY ARM64 =========="
+          lipo -archs "$APP_PATH/$EXECUTABLE"
+
+          lipo -archs "$APP_PATH/$EXECUTABLE" | grep -q "arm64"
+
+          echo "========== IOS APPLICATION BUILD SUCCESS =========="
+
       - name: Package unsigned IPA
         script: |
           set -euo pipefail
@@ -172,7 +160,7 @@ workflows:
           IPA_DIR="$PROJECT_DIR/mobile/.build/ios/unsigned-ipa"
           IPA_PATH="$PROJECT_DIR/mobile/.build/ios/Claude-Cage-unsigned.ipa"
 
-          echo "========== FIND APP =========="
+          echo "========== LOCATE APPLICATION =========="
 
           APP_PATH="$(find "$PRODUCTS_DIR" \
             -type d \
@@ -186,14 +174,7 @@ workflows:
             exit 1
           fi
 
-          if [ ! -s "$APP_PATH/Info.plist" ]; then
-            echo "ERROR: Info.plist missing."
-            exit 1
-          fi
-
-          echo "APP: $APP_PATH"
-
-          echo "========== PREPARE PAYLOAD =========="
+          echo "========== PREPARE IPA =========="
 
           rm -rf "$IPA_DIR"
           mkdir -p "$IPA_DIR/Payload"
@@ -203,24 +184,25 @@ workflows:
           echo "========== CREATE IPA =========="
 
           cd "$IPA_DIR"
+
           /usr/bin/zip -qry "$IPA_PATH" Payload
 
           echo "========== VERIFY IPA =========="
 
-          if [ ! -s "$IPA_PATH" ]; then
-            echo "ERROR: IPA file was not created."
-            exit 1
-          fi
+          test -s "$IPA_PATH"
 
           unzip -t "$IPA_PATH"
 
-          echo "========== IPA CREATED =========="
+          unzip -p "$IPA_PATH" \
+            Payload/CageMobile.app/Info.plist \
+            > /tmp/cage-ipa-info.plist
+
+          plutil -lint /tmp/cage-ipa-info.plist
+
+          echo "========== FINAL IPA =========="
           ls -lh "$IPA_PATH"
 
-          echo "========== IPA CONTENTS =========="
-          unzip -l "$IPA_PATH" | head -40
+          echo "========== BUILD COMPLETED =========="
 
     artifacts:
       - mobile/.build/ios/Claude-Cage-unsigned.ipa
-      - mobile/.build/ios/products/**/*.app
-      - mobile/.build/ios/**/*.xcframework
