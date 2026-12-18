@@ -3,7 +3,7 @@ import SwiftUI
 /// Native equivalents of the existing desktop workbench design tokens.
 /// Values are copied from ui/src/style.css and ui/src/appearance-presets.mjs;
 /// mobile layouts may change geometry, but should not invent a separate visual language.
-public struct CageDesignTokens: Sendable {
+public struct CageDesignTokens {
     public let paper: Color
     public let chrome: Color
     public let chromeDark: Color
