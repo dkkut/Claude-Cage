@@ -135,3 +135,11 @@ No desktop runtime or existing mobile pairing code was changed by this audit. No
 - Added XCTest source coverage for missing values, binary data round-trip, replacement, idempotent removal, invalid identifiers, and service isolation.
 - This vault does not read or migrate the existing paired-client device key, relay lookup capability, host trust record, browser cookies, or Claude credentials. No authentication UI or provider login has been wired to it yet.
 - Tests have been added to the package but have not been executed in Xcode/SwiftPM in this environment. No IPA/device validation is claimed.
+
+
+## Project catalog integrity hardening
+
+- Catalog loading now validates every persisted record before exposing projects: unique UUIDs, case-insensitive unique names, valid bounded names, canonical UUID-derived storage paths, and an existing real workspace directory.
+- Added regression test sources for path tampering, duplicate identities, and duplicate case-insensitive names in persisted JSON.
+- These checks reject malformed catalog state rather than silently repairing or redirecting it. Existing project directories and files are not deleted or rewritten during validation.
+- Test source has been committed but has not been run on an Apple toolchain; no CI success or IPA build is claimed.
