@@ -97,7 +97,7 @@ public final class WorkspaceBrowserModel: ObservableObject {
         }
         do {
             let existing = Set(try activeStore.list(currentDirectory).map(\.name))
-            guard !existing.contains(name) else {
+            guard !existing.contains(where: { $0.localizedCaseInsensitiveCompare(name) == .orderedSame }) else {
                 errorMessage = "Файл с таким именем уже существует."
                 return
             }
