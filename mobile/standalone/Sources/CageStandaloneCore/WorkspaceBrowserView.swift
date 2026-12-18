@@ -12,20 +12,27 @@ public final class WorkspaceBrowserModel: ObservableObject {
     @Published public var isCreatingProject = false
     @Published public var projectName = ""
 
-    private let catalog: WorkspaceProjectCatalog
+    private let catalog: WorkspaceProjectCatalog?
     private var activeStore: WorkspaceStore?
     private var activeEditor: WorkspaceDocumentEditor?
 
-    public init(rootURL: URL) throws {
-        catalog = try WorkspaceProjectCatalog(rootURL: rootURL)
-        Task { await reloadProjects() }
+    public init(rootURL: URL) {
+        do {
+            catalog = try WorkspaceProjectCatalog(rootURL: rootURL)
+            Task { await reloadProjects() }
+        } catch {
+            catalog = nil
+            errorMessage = error.localizedDescription
+        }
     }
 
     public func reloadProjects() async {
+        guard let catalog else { return }
         projects = await catalog.allProjects()
     }
 
     public func createProject() {
+        guard let catalog else { return }
         let name = projectName
         Task {
             do {
@@ -40,6 +47,7 @@ public final class WorkspaceBrowserModel: ObservableObject {
     }
 
     public func openProject(_ project: WorkspaceProject) {
+        guard let catalog else { return }
         Task {
             do {
                 let store = try await catalog.workspace(for: project.id)
@@ -123,15 +131,15 @@ public final class WorkspaceBrowserModel: ObservableObject {
 public struct WorkspaceBrowserView: View {
     @StateObject private var model: WorkspaceBrowserModel
 
-    public init(rootURL: URL) throws {
-        _model = StateObject(wrappedValue: try WorkspaceBrowserModel(rootURL: rootURL))
+    public init(rootURL: URL) {
+        _model = StateObject(wrappedValue: WorkspaceBrowserModel(rootURL: rootURL))
     }
 
     public var body: some View {
         NavigationStack {
             Group {
                 if let project = model.selectedProject {
-                    fileList(project: project)
+                    fileList
                 } else {
                     projectList
                 }
@@ -207,7 +215,7 @@ public struct WorkspaceBrowserView: View {
         }
     }
 
-    private func fileList(project: WorkspaceProject) -> some View {
+    private var fileList: some View {
         List(model.items) { item in
             Button {
                 if item.isDirectory { model.openDirectory(item) }
@@ -215,7 +223,7 @@ public struct WorkspaceBrowserView: View {
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: item.isDirectory ? "folder.fill" : "doc.text")
-                        .foregroundStyle(item.isDirectory ? .tint : .secondary)
+                        .foregroundStyle(item.isDirectory ? Color.accentColor : Color.secondary)
                     Text(item.name)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
