@@ -143,3 +143,13 @@ No desktop runtime or existing mobile pairing code was changed by this audit. No
 - Added regression test sources for path tampering, duplicate identities, and duplicate case-insensitive names in persisted JSON.
 - These checks reject malformed catalog state rather than silently repairing or redirecting it. Existing project directories and files are not deleted or rewritten during validation.
 - Test source has been committed but has not been run on an Apple toolchain; no CI success or IPA build is claimed.
+
+
+## Workspace-wide search
+
+- Added bounded recursive search for project files by filename and UTF-8 text content, with case- and diacritic-insensitive matching.
+- Search limits are explicit: at most 5,000 directory entries, 100 matches, and 1 MiB per file. Larger files are skipped and reported; binary/non-UTF-8 files are ignored.
+- Search uses the existing sandboxed WorkspaceStore, so path validation and symbolic-link rejection remain in force. It does not execute or index file contents persistently.
+- The project browser exposes project-name filtering and project-wide file/content search. Selecting a content result opens the existing conflict-aware editor.
+- Added XCTest source coverage for nested content matches, filename matches, empty queries, oversized-file skips, and bounded result/entry counts.
+- This is local workspace search only; it is not a replacement for the desktop global search/indexing subsystem. Tests and UI compilation have not yet been verified on Xcode/Apple SDK.
