@@ -41,6 +41,22 @@ final class WorkspaceStoreTests: XCTestCase {
         XCTAssertThrowsError(try store.list(""), "root listing must reject symbolic-link entries")
     }
 
+    func testRejectsDanglingSymbolicLinkOnWrite() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let outside = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: outside.deletingLastPathComponent()
+                .appendingPathComponent(outside.lastPathComponent))
+        }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let link = root.appendingPathComponent("dangling.txt")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
+        let store = try WorkspaceStore(rootURL: root)
+        XCTAssertThrowsError(try store.write(Data("must-not-escape".utf8), to: "dangling.txt"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: outside.path))
+    }
+
     func testEnforcesReadAndWriteSizeLimit() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
