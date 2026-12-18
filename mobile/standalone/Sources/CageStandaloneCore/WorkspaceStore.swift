@@ -8,6 +8,7 @@ public enum WorkspaceStoreError: Error, Equatable {
     case notDirectory
     case isDirectory
     case fileTooLarge
+    case fileChanged
 }
 
 /// A directory or regular file inside the app-owned workspace.
@@ -107,6 +108,17 @@ public final class WorkspaceStore: @unchecked Sendable {
             guard !targetIsDirectory.boolValue else { throw WorkspaceStoreError.isDirectory }
         }
         try data.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
+    }
+
+    /// Atomically compares and writes while holding this store's operation lock.
+    /// All in-process users of this WorkspaceStore observe the same serialization.
+    public func write(_ data: Data, to relativePath: String,
+                      ifCurrentDataEquals expected: Data) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        let current = try read(relativePath)
+        guard current == expected else { throw WorkspaceStoreError.fileChanged }
+        try write(data, to: relativePath)
     }
 
     public func createDirectory(_ relativePath: String) throws {
