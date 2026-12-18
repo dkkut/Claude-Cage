@@ -17,10 +17,12 @@ public final class WorkspaceBrowserModel: ObservableObject {
     @Published public var folderName = ""
     @Published public var isCreatingFile = false
     @Published public var fileName = ""
+    @Published public var isConsolePresented = false
 
     private let catalog: WorkspaceProjectCatalog?
     private var activeStore: WorkspaceStore?
     private var activeEditor: WorkspaceDocumentEditor?
+    public private(set) var commandRunner: LocalCommandRunner?
 
     public init(rootURL: URL) {
         do {
@@ -59,6 +61,7 @@ public final class WorkspaceBrowserModel: ObservableObject {
                 let store = try await catalog.workspace(for: project.id)
                 activeStore = store
                 activeEditor = WorkspaceDocumentEditor(store: store)
+                commandRunner = LocalCommandRunner(store: store)
                 _ = try await catalog.markOpened(id: project.id)
                 selectedProject = project
                 currentDirectory = ""
@@ -164,6 +167,8 @@ public final class WorkspaceBrowserModel: ObservableObject {
             selectedProject = nil
             activeStore = nil
             activeEditor = nil
+            commandRunner = nil
+            isConsolePresented = false
             items = []
             return
         }
@@ -257,6 +262,11 @@ public struct WorkspaceBrowserView: View {
                     } else {
                         Menu {
                             Button {
+                                model.isConsolePresented = true
+                            } label: {
+                                Label("Открыть терминал", systemImage: "terminal")
+                            }
+                            Button {
                                 model.isCreatingFolder = true
                             } label: {
                                 Label("Новая папка", systemImage: "folder.badge.plus")
@@ -303,6 +313,11 @@ public struct WorkspaceBrowserView: View {
             }
             .sheet(isPresented: $model.isEditorPresented) {
                 documentEditor
+            }
+            .sheet(isPresented: $model.isConsolePresented) {
+                if let runner = model.commandRunner {
+                    LocalCommandConsoleView(runner: runner)
+                }
             }
             .fileImporter(isPresented: $model.isImportingFile, allowedContentTypes: [.item], allowsMultipleSelection: false) { result in
                 switch result {
