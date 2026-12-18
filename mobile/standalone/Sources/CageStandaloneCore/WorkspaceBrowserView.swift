@@ -12,6 +12,8 @@ public final class WorkspaceBrowserModel: ObservableObject {
     @Published public var errorMessage: String?
     @Published public var isCreatingProject = false
     @Published public var projectName = ""
+    @Published public var isRenamingProject = false
+    @Published public var renameProjectName = ""
     @Published public var isImportingFile = false
     @Published public var isCreatingFolder = false
     @Published public var folderName = ""
@@ -23,6 +25,7 @@ public final class WorkspaceBrowserModel: ObservableObject {
     private var activeStore: WorkspaceStore?
     private var activeEditor: WorkspaceDocumentEditor?
     public private(set) var commandRunner: LocalCommandRunner?
+    private var renamingProjectID: UUID?
 
     public init(rootURL: URL) {
         do {
@@ -47,6 +50,31 @@ public final class WorkspaceBrowserModel: ObservableObject {
                 _ = try await catalog.createProject(name: name)
                 projectName = ""
                 isCreatingProject = false
+                await reloadProjects()
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    public func beginRenameProject(_ project: WorkspaceProject) {
+        renamingProjectID = project.id
+        renameProjectName = project.name
+        isRenamingProject = true
+    }
+
+    public func renameProject() {
+        guard let catalog, let projectID = renamingProjectID else { return }
+        let name = renameProjectName
+        Task {
+            do {
+                let renamed = try await catalog.renameProject(id: projectID, to: name)
+                if selectedProject?.id == projectID {
+                    selectedProject = renamed
+                }
+                renamingProjectID = nil
+                renameProjectName = ""
+                isRenamingProject = false
                 await reloadProjects()
             } catch {
                 errorMessage = error.localizedDescription
@@ -288,6 +316,11 @@ public struct WorkspaceBrowserView: View {
                 Button("Создать", action: model.createProject)
                 Button("Отмена", role: .cancel) { model.projectName = "" }
             }
+            .alert("Переименовать проект", isPresented: $model.isRenamingProject) {
+                TextField("Название проекта", text: $model.renameProjectName)
+                Button("Сохранить", action: model.renameProject)
+                Button("Отмена", role: .cancel) { model.renameProjectName = "" }
+            }
             .alert("Новая папка", isPresented: $model.isCreatingFolder) {
                 TextField("Название папки", text: $model.folderName)
                 Button("Создать", action: model.createFolder)
@@ -348,6 +381,13 @@ public struct WorkspaceBrowserView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .contextMenu {
+                Button {
+                    model.beginRenameProject(project)
+                } label: {
+                    Label("Переименовать", systemImage: "pencil")
+                }
+            }
             .listRowBackground(theme.paper)
         }
         .scrollContentBackground(.hidden)
