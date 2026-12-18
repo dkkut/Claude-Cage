@@ -93,6 +93,7 @@ The separate Swift package under `mobile/standalone` now contains:
 - `WorkspaceStore`: app-container-only file operations, traversal and symlink rejection, and bounded reads/writes.
 - `WorkspaceProjectCatalog`: UUID-backed project directories, persistent metadata, rename and last-opened tracking. It intentionally does not delete projects.
 - `WorkspaceDocumentEditor`: UTF-8 text buffers with optimistic concurrency checks. Saving compares the exact original bytes to the current file before writing; an external modification produces a conflict instead of a silent overwrite. Binary files are rejected rather than lossy-decoded.
+- `WorkspaceBrowserView`: an initial SwiftUI project/file browser with project creation, directory navigation, a text editor, conflict-aware save, and Files document import into the app sandbox. Imports are limited to 16 MiB and receive a non-overwriting name when a collision exists.
 - XCTest source coverage for path safety, project persistence, editor saves, and external-change conflicts.
 
-These sources are not yet integrated into the existing Xcode application targets or desktop React UI. No SwiftPM/Xcode test run, IPA build, or physical-device validation has been performed. The existing paired iOS app and its Go/Relay/P-256 connection path remain unchanged.
+The SwiftUI browser is a functional first shell, not yet a visual match for the desktop workbench. These sources are not yet integrated into an Xcode application target or the desktop React UI. No SwiftPM/Xcode test run, IPA build, or physical-device validation has been performed. The existing paired iOS app and its Go/Relay/P-256 connection path remain unchanged.
