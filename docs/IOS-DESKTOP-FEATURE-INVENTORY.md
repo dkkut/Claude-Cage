@@ -100,3 +100,8 @@ The standalone port has a separate mandatory transport contract in [`IOS-NETWORK
 - `internal/mobilelink/pair.go`, `internal/mobilelink/nativeclient/client.go`, `internal/workbench/mobile_pair.go`, `internal/relay/server.go`, `internal/workbench/websocket.go` — pairing, native signer, enrolled phone lifecycle, opaque relay, and WebSocket origin checks.
 - `cmd/cage-mobile-link/README.md` — native-client API, saved connection lifecycle, device revocation, and end-to-end test command.
 - `docs/IOS-NETWORK-TUNNEL-AND-ACCOUNT-SAFETY.md` — mandatory network, tunnel, identity, retry, and Claude-account safety contract.
+
+
+## J. Embedded runtime feasibility
+
+A source-level feasibility audit is recorded in [`IOS-EMBEDDED-RUNTIME-FEASIBILITY.md`](IOS-EMBEDDED-RUNTIME-FEASIBILITY.md). It confirms that `cmd/cage/main.go` is a host/VM application entrypoint while `mobile/bindings/client.go` exposes the paired mobile client only. The existing Go mobile binding is not a standalone host runtime. General terminal/PTY, Claude Code CLI, and persistent CLI sessions remain unimplemented pending a separately validated iOS execution backend. The existing mobile route allowlist and pairing/authentication chain are preservation boundaries, not runtime shortcuts.
