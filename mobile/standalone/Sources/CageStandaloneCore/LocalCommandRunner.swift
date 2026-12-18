@@ -90,7 +90,7 @@ public actor LocalCommandRunner {
                 }
                 output = text
             case "head", "tail":
-                let (count, path) = try Self.lineCommandArguments(values, usage: "(command) [-n N] <файл>")
+                let (count, path) = try Self.lineCommandArguments(values, usage: "\(command) [-n N] <файл>")
                 let data: Data
                 do { data = try store.read(resolve(path)) }
                 catch WorkspaceStoreError.notFound { throw LocalCommandError.fileNotFound }
@@ -106,7 +106,7 @@ public actor LocalCommandRunner {
                 guard let text = String(data: data, encoding: .utf8) else { throw LocalCommandError.notUTF8Text }
                 let lines = text.isEmpty ? 0 : text.components(separatedBy: .newlines).count - (text.hasSuffix("\n") ? 1 : 0)
                 let words = text.split(whereSeparator: \.isWhitespace).count
-                output = "(lines) строк, (words) слов, (data.count) байт"
+                output = "\(lines) строк, \(words) слов, \(data.count) байт"
             case "grep":
                 guard values.count == 2, !values[0].isEmpty else {
                     throw LocalCommandError.invalidArguments("grep <текст> <файл>")
@@ -118,7 +118,7 @@ public actor LocalCommandRunner {
                 let needle = values[0].folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
                 output = text.components(separatedBy: .newlines).enumerated().compactMap { index, line in
                     let candidate = line.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-                    return candidate.contains(needle) ? "(index + 1):(line)" : nil
+                    return candidate.contains(needle) ? "\(index + 1):\(line)" : nil
                 }.joined(separator: "\n")
             case "mkdir":
                 guard values.count == 1 else { throw LocalCommandError.invalidArguments("mkdir <папка>") }
