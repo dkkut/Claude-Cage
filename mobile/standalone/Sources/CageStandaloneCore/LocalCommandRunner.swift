@@ -93,13 +93,8 @@ public actor LocalCommandRunner {
             case "touch":
                 guard values.count == 1 else { throw LocalCommandError.invalidArguments("touch <файл>") }
                 let path = try resolve(values[0])
-                let parent = (path as NSString).deletingLastPathComponent
-                let name = (path as NSString).lastPathComponent
-                let existing = try store.list(parent).contains {
-                    $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame
-                }
-                guard !existing else { throw LocalCommandError.fileAlreadyExists }
-                try store.write(Data(), to: path)
+                do { try store.createFileIfAbsent(path) }
+                catch WorkspaceStoreError.alreadyExists { throw LocalCommandError.fileAlreadyExists }
                 output = "Создан файл: \(values[0])"
             case "echo":
                 output = values.joined(separator: " ")
@@ -195,8 +190,9 @@ public actor LocalCommandRunner {
         case LocalCommandError.invalidArguments(let usage): return "Неверные аргументы. Использование: \(usage)"
         case LocalCommandError.directoryNotFound, WorkspaceStoreError.notDirectory: return "Папка не найдена."
         case LocalCommandError.fileNotFound, WorkspaceStoreError.notFound: return "Файл не найден."
-        case LocalCommandError.fileAlreadyExists: return "Файл с таким именем уже существует."
+        case LocalCommandError.fileAlreadyExists, WorkspaceStoreError.alreadyExists: return "Файл с таким именем уже существует."
         case LocalCommandError.notUTF8Text: return "Файл не является UTF-8 текстом."
+        case WorkspaceStoreError.isDirectory: return "Указанный путь является папкой, а не файлом."
         case LocalCommandError.outputTooLarge: return "Вывод превышает установленный лимит."
         case LocalCommandError.outsideWorkspace, WorkspaceStoreError.outsideWorkspace: return "Путь выходит за пределы рабочей папки."
         default: return error.localizedDescription
