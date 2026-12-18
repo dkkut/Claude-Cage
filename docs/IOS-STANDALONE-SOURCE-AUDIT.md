@@ -1,0 +1,88 @@
+# iOS Standalone Port — Source Audit
+
+Branch: `ios-standalone-port`
+
+Audit basis: repository source on this branch, including `mobile/README.md`, `mobile/ios/CageMobile/CageMobile.swift`, `mobile/build.sh`, `mobile/build-ui.mjs`, `ui/src/main.jsx`, `ui/src/desktop-entry.jsx`, and the root Go module.
+
+## 1. Verified current architecture
+
+- The existing iOS app is a **paired remote client**, not an autonomous host/runtime. The mobile README explicitly describes connecting to a computer using QR code or pairing code, then viewing projects, continuing Claude Code sessions, approving tools, and operating the host browser / Claude Desktop.
+- The current iOS app is a SwiftUI application that stores trusted host access in Keychain, pairs through a relay, maintains connected devices, and hosts web content in `WKWebView`.
+- The mobile UI is built separately through `mobile/build-ui.mjs`; the iOS build script invokes the Go mobile bindings build and Xcode.
+- The desktop workbench UI is a large React application rooted at `ui/src/desktop-entry.jsx` and `ui/src/main.jsx`. It includes workspace/project navigation, multiple terminal panes, browser, Claude Desktop integration, accounts, plugins, settings, audio, file transfer, remote display, safety/approval flows, and more.
+- The root Go module contains substantial platform/runtime dependencies, including VM/container/networking and host integration packages. Those dependencies must be audited individually before attempting reuse on iOS.
+
+## 2. Non-negotiable preservation rules
+
+1. Keep the existing desktop implementation unchanged.
+2. Keep the existing `mobile/ios/CageMobile` paired-client target unchanged.
+3. Build the standalone implementation in a separate directory and target; do not silently repurpose the current remote client.
+4. Preserve desktop information architecture, labels, workflows, visual tokens, and feature semantics. Only adapt layout and interaction for the iPhone form factor.
+5. Every desktop feature must be traced to source files and assigned an explicit iOS status. Never present a placeholder as implemented functionality.
+6. Do not change Go module versions, replacements, or shared runtime behavior without a source-level compatibility analysis and tests.
+
+## 3. Initial capability classification
+
+| Capability area | Desktop evidence | Initial iOS assessment |
+|---|---|---|
+| Workbench shell and navigation | `ui/src/main.jsx`, `ui/src/desktop-entry.jsx` | Portable UI; adapt responsive layout and native lifecycle |
+| Projects/workspaces | workspace and project modules in `ui/src` | Local project storage and document-picker integration required |
+| Terminal / CLI sessions | terminal components and Go backend | Requires an iOS-compatible execution backend; no general host shell entitlement |
+| Claude Code sessions | CLI session UI and backend | Provider/network authentication and execution model require audit |
+| Claude Desktop | `ui/src/claude-desktop.jsx` and desktop integration | Desktop app itself cannot be embedded/launched on iOS; feature needs an explicit supported equivalent or be marked blocked |
+| Browser | browser components and host browser APIs | WKWebView can provide a local browser, but extension/download/cookie parity needs per-feature review |
+| VM / Linux guest / Docker | root Go module and guest/runtime modules | Do not assume macOS virtualization APIs or Docker are available on iPhone; major platform constraint |
+| File operations | file transfer and browser upload/download modules | Files app/document picker and app sandbox adapters required |
+| Tool approvals / safety | approval overlay and safety modules | UI is portable; execution authorization must be implemented locally and tested |
+| Plugins | plugin host/view modules | Each plugin API and native dependency needs compatibility review |
+| Audio / microphone | audio input/output modules | AVFoundation adapter required; background execution is limited |
+| Accounts / credentials | account and privacy modules; Keychain in current iOS app | Keychain-backed standalone credential store required |
+| Updates | desktop update modules and mobile build docs | iOS distribution/update flow must follow Apple signing and installation rules |
+
+This table is a first-pass classification, not a claim that the listed features have already been ported.
+
+## 4. iOS platform constraints to design around
+
+- Apps run inside the iOS sandbox. There is no general root access or unrestricted access to the host filesystem.
+- iOS does not provide a general-purpose Docker daemon or an unrestricted Linux/KVM host environment to third-party apps.
+- Arbitrary downloaded executable code and self-updating native binaries are not a viable substitute for an App Store-compliant app architecture.
+- Background execution is scheduled and constrained; a persistent desktop-style daemon cannot be assumed.
+- Network-dependent AI providers remain network-dependent. “Standalone” means the app does not require the user's PC or VPS for its local app workflows; it does not make remote AI services work offline.
+- Local inference, if desired, must be separately evaluated for model size, memory, thermal load, device compatibility, and licensing.
+
+These constraints must be visible in the product and capability matrix; they must not be hidden behind fake terminal output or simulated VM controls.
+
+## 5. Next engineering stages
+
+### Stage A — complete source inventory
+- Enumerate every desktop UI module and every native/backend API used by the workbench.
+- Trace each UI action to its backend implementation.
+- Identify platform-specific code paths and the existing iOS pairing bridge.
+- Produce a complete feature-parity matrix with source references and test requirements.
+
+### Stage B — standalone app foundation
+- Add a new SwiftUI app target under `mobile/standalone` without modifying existing targets.
+- Add a capability registry that distinguishes implemented, adapter-required, unsupported-by-iOS, and not-yet-audited states.
+- Add secure local persistence, workspace/document-picker access, lifecycle handling, and diagnostics.
+- Reuse the original UI assets and design tokens where technically appropriate.
+
+### Stage C — portable feature migration
+- Port shared state machines and pure logic where platform-independent.
+- Implement native iOS adapters for files, credentials, networking, browser, audio, notifications, and input.
+- Keep desktop-only VM/host functions clearly separated from portable UI.
+
+### Stage D — runtime decision and validation
+- Decide which execution features can run locally on iOS, which require an explicitly configured external provider, and which are blocked by iOS.
+- Add unit tests for shared logic and iOS adapter tests.
+- Build and sign on macOS/Xcode CI. A successful repository write is not evidence of a successful iOS build.
+
+## 6. Current status
+
+- [x] Dedicated branch created from `main`.
+- [x] Repository write permission verified.
+- [x] Initial source audit recorded.
+- [ ] Complete desktop/backend feature inventory.
+- [ ] Standalone Xcode target and app shell.
+- [ ] Native iOS adapters.
+- [ ] Feature parity implementation and tests.
+- [ ] Signed IPA build and device validation.
