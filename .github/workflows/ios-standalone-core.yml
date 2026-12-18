@@ -32,3 +32,13 @@ jobs:
 
       - name: Run standalone tests
         run: swift test --package-path mobile/standalone
+
+      - name: Build standalone iOS application target
+        run: >-
+          xcodebuild
+          -project mobile/ios/CageMobile.xcodeproj
+          -scheme CageStandalone
+          -sdk iphonesimulator
+          -destination "generic/platform=iOS Simulator"
+          CODE_SIGNING_ALLOWED=NO
+          build
