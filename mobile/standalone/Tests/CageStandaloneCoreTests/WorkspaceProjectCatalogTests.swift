@@ -65,4 +65,57 @@ final class WorkspaceProjectCatalogTests: XCTestCase {
         XCTAssertEqual(sorted.first?.id, older.id)
         XCTAssertEqual(sorted.last?.id, newer.id)
     }
+
+    func testRejectsTamperedProjectStoragePathOnCatalogLoad() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let catalog = try WorkspaceProjectCatalog(rootURL: root)
+        let project = try await catalog.createProject(name: "Trusted")
+        let tampered = WorkspaceProject(
+            id: project.id,
+            name: project.name,
+            relativePath: "projects/../../outside",
+            createdAt: project.createdAt,
+            lastOpenedAt: project.lastOpenedAt
+        )
+        let encoder = JSONEncoder()
+        try encoder.encode([tampered]).write(to: root.appendingPathComponent("projects.json"))
+
+        XCTAssertThrowsError(try WorkspaceProjectCatalog(rootURL: root)) { error in
+            XCTAssertEqual(error as? WorkspaceProjectError, .invalidProjectPath)
+        }
+    }
+
+    func testRejectsDuplicateProjectIdentityAndNameInPersistedCatalog() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let catalog = try WorkspaceProjectCatalog(rootURL: root)
+        let first = try await catalog.createProject(name: "First")
+        let second = try await catalog.createProject(name: "Second")
+        let encoder = JSONEncoder()
+
+        let duplicateIdentity = [first, second, WorkspaceProject(
+            id: first.id,
+            name: "Third",
+            relativePath: first.relativePath,
+            createdAt: Date(),
+            lastOpenedAt: nil
+        )]
+        try encoder.encode(duplicateIdentity).write(to: root.appendingPathComponent("projects.json"))
+        XCTAssertThrowsError(try WorkspaceProjectCatalog(rootURL: root)) { error in
+            XCTAssertEqual(error as? WorkspaceProjectError, .invalidProjectPath)
+        }
+
+        let duplicateName = [
+            WorkspaceProject(id: first.id, name: "Same", relativePath: first.relativePath,
+                             createdAt: first.createdAt, lastOpenedAt: nil),
+            WorkspaceProject(id: second.id, name: "same", relativePath: second.relativePath,
+                             createdAt: second.createdAt, lastOpenedAt: nil)
+        ]
+        try encoder.encode(duplicateName).write(to: root.appendingPathComponent("projects.json"))
+        XCTAssertThrowsError(try WorkspaceProjectCatalog(rootURL: root)) { error in
+            XCTAssertEqual(error as? WorkspaceProjectError, .duplicateName)
+        }
+    }
+
 }
