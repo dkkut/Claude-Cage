@@ -92,7 +92,7 @@ These constraints must be visible in the product and capability matrix; they mus
 The separate Swift package under `mobile/standalone` now contains:
 - `WorkspaceStore`: app-container-only file operations, traversal and symlink rejection, and bounded reads/writes.
 - `WorkspaceProjectCatalog`: UUID-backed project directories, persistent metadata, rename and last-opened tracking. It intentionally does not delete projects.
-- `WorkspaceDocumentEditor`: UTF-8 text buffers with optimistic concurrency checks. Saving compares the exact original bytes to the current file before writing; an external modification produces a conflict instead of a silent overwrite. Binary files are rejected rather than lossy-decoded.
+- `WorkspaceDocumentEditor`: UTF-8 text buffers with optimistic concurrency checks. Saving uses a store-level locked compare-and-write operation against the exact original bytes; an observed external modification produces a conflict instead of a silent overwrite. Binary files are rejected rather than lossy-decoded.
 - `WorkspaceBrowserView`: an initial SwiftUI project/file browser with project creation, directory navigation, a text editor, conflict-aware save, and Files document import into the app sandbox. Imports are limited to 16 MiB and receive a non-overwriting name when a collision exists.
 - XCTest source coverage for path safety, project persistence, editor saves, and external-change conflicts.
 
