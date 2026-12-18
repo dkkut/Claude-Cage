@@ -168,7 +168,10 @@ public final class WorkspaceBrowserModel: ObservableObject {
 /// Styling is intentionally restrained until the original desktop design tokens
 /// are migrated; this view is functional, not a visual-parity claim.
 public struct WorkspaceBrowserView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @StateObject private var model: WorkspaceBrowserModel
+
+    private var theme: CageDesignTokens { CageDesignTokens(colorScheme: colorScheme) }
 
     public init(rootURL: URL) {
         _model = StateObject(wrappedValue: WorkspaceBrowserModel(rootURL: rootURL))
@@ -184,6 +187,10 @@ public struct WorkspaceBrowserView: View {
                 }
             }
             .navigationTitle(model.selectedProject?.name ?? "Проекты")
+            .tint(theme.accent)
+            .background(theme.paper.ignoresSafeArea())
+            .toolbarBackground(theme.paper, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if model.selectedProject != nil {
@@ -244,13 +251,13 @@ public struct WorkspaceBrowserView: View {
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "folder.fill")
-                        .foregroundStyle(.tint)
+                        .foregroundStyle(theme.accent)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(project.name)
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(theme.strong)
                         Text(project.lastOpenedAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Ещё не открывался")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(theme.muted)
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -260,7 +267,10 @@ public struct WorkspaceBrowserView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .listRowBackground(theme.paper)
         }
+        .scrollContentBackground(.hidden)
+        .background(theme.paper)
         .overlay {
             if model.projects.isEmpty {
                 ContentUnavailableView("Нет проектов", systemImage: "folder",
@@ -277,25 +287,28 @@ public struct WorkspaceBrowserView: View {
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: item.isDirectory ? "folder.fill" : "doc.text")
-                        .foregroundStyle(item.isDirectory ? Color.accentColor : Color.secondary)
+                        .foregroundStyle(item.isDirectory ? theme.accent : theme.muted)
                     Text(item.name)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(theme.ink)
                         .lineLimit(1)
                     Spacer()
                     if item.isDirectory {
                         Image(systemName: "chevron.right")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(theme.muted)
                     } else {
                         Text(ByteCountFormatter.string(fromByteCount: item.byteCount, countStyle: .file))
                             .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(theme.muted)
                     }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .listRowBackground(theme.paper)
         }
+        .scrollContentBackground(.hidden)
+        .background(theme.paper)
         .overlay {
             if model.items.isEmpty {
                 ContentUnavailableView("Папка пуста", systemImage: "folder",
