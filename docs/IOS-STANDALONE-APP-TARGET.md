@@ -14,8 +14,7 @@ This is a new, isolated Xcode application target. It does not replace or edit th
 - Local Swift package: `mobile/standalone`
 - Core product: `CageStandaloneCore`
 
-The target currently launches the native local project/file browser. Its workspace is placed
-inside the app's Application Support directory and is private to the app sandbox.
+The target launches a native tab shell with three areas: a local project/file workspace, a capability center that explicitly reports unfinished or iOS-limited features, and appearance settings (system/light/dark). The workspace supports project creation, folder creation, directory navigation, text-file editing with conflict-aware save, and single-file import from Files (up to 16 MiB). Its workspace is placed inside the app's Application Support directory and is private to the app sandbox.
 
 ## Build locally on macOS
 
