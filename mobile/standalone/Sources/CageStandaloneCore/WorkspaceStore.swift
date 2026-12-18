@@ -9,6 +9,7 @@ public enum WorkspaceStoreError: Error, Equatable {
     case isDirectory
     case fileTooLarge
     case fileChanged
+    case alreadyExists
 }
 
 /// A directory or regular file inside the app-owned workspace.
@@ -133,6 +134,29 @@ public final class WorkspaceStore: @unchecked Sendable {
         guard parentIsDirectory.boolValue else { throw WorkspaceStoreError.notDirectory }
         try rejectSymbolicLink(at: parent)
         try fileManager.createDirectory(at: url, withIntermediateDirectories: false)
+    }
+
+    /// Creates an empty file without replacing an existing entry.
+    /// The existence check and write share the store lock, preventing in-process races.
+    public func createFileIfAbsent(_ relativePath: String) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        let url = try resolve(relativePath, allowRoot: false)
+        let parent = url.deletingLastPathComponent()
+        var parentIsDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: parent.path, isDirectory: &parentIsDirectory) else {
+            throw WorkspaceStoreError.notFound
+        }
+        guard parentIsDirectory.boolValue else { throw WorkspaceStoreError.notDirectory }
+        try rejectSymbolicLink(at: parent)
+        let siblings = try fileManager.contentsOfDirectory(at: parent, includingPropertiesForKeys: [.isSymbolicLinkKey], options: [])
+        for sibling in siblings {
+            try rejectSymbolicLink(at: sibling)
+            if sibling.lastPathComponent.localizedCaseInsensitiveCompare(url.lastPathComponent) == .orderedSame {
+                throw WorkspaceStoreError.alreadyExists
+            }
+        }
+        try Data().write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
     }
 
     public func delete(_ relativePath: String) throws {
