@@ -72,6 +72,36 @@ final class LocalCommandRunnerTests: XCTestCase {
         XCTAssertEqual(pwd.output, "/")
     }
 
+    func testTextInspectionCommands() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try WorkspaceStore(rootURL: root)
+        try store.write(Data("Alpha one\nBeta two\nGamma three\n".utf8), to: "notes.txt")
+        let runner = LocalCommandRunner(store: store)
+
+        let head = await runner.run("head -n 2 notes.txt")
+        let tail = await runner.run("tail notes.txt")
+        let wc = await runner.run("wc notes.txt")
+        let grep = await runner.run("grep beta notes.txt")
+        XCTAssertEqual(head.output, "Alpha one\nBeta two")
+        XCTAssertEqual(tail.output, "Gamma three\n")
+        XCTAssertTrue(wc.output.contains("3 строк"))
+        XCTAssertTrue(wc.output.contains("6 слов"))
+        XCTAssertEqual(grep.output, "2:Beta two")
+        XCTAssertFalse(head.isError || tail.isError || wc.isError || grep.isError)
+    }
+
+    func testTextInspectionRejectsInvalidCountsAndMissingFiles() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try WorkspaceStore(rootURL: root)
+        let runner = LocalCommandRunner(store: store)
+
+        XCTAssertTrue((await runner.run("head -n 0 missing.txt")).isError)
+        XCTAssertTrue((await runner.run("tail -n 1001 missing.txt")).isError)
+        XCTAssertTrue((await runner.run("grep word missing.txt")).isError)
+    }
+
     func testTouchNeverOverwritesExistingFile() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
