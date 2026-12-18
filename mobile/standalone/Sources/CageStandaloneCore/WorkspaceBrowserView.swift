@@ -79,7 +79,7 @@ public final class WorkspaceBrowserModel: ObservableObject {
             }
             let data = try Data(contentsOf: url, options: [.mappedIfSafe])
             let originalName = url.lastPathComponent
-            let existing = Set(try activeStore.list(currentDirectory).map(\\.name))
+            let existing = Set(try activeStore.list(currentDirectory).map(\.name))
             let finalName = Self.uniqueFileName(originalName, existing: existing)
             let path = currentDirectory.isEmpty ? finalName : currentDirectory + "/" + finalName
             try activeStore.write(data, to: path)
@@ -96,7 +96,7 @@ public final class WorkspaceBrowserModel: ObservableObject {
         let ext = url.pathExtension
         var index = 2
         while true {
-            let candidate = ext.isEmpty ? "\\(stem) \\(index)" : "\\(stem) \\(index).\\(ext)"
+            let candidate = ext.isEmpty ? "\(stem) \(index)" : "\(stem) \(index).\(ext)"
             if !existing.contains(candidate) { return candidate }
             index += 1
         }
