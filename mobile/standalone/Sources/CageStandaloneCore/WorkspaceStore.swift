@@ -1,0 +1,160 @@
+import Foundation
+
+public enum WorkspaceStoreError: Error, Equatable {
+    case invalidPath
+    case outsideWorkspace
+    case symbolicLink
+    case notFound
+    case notDirectory
+    case isDirectory
+    case fileTooLarge
+}
+
+/// A directory or regular file inside the app-owned workspace.
+public struct WorkspaceItem: Codable, Equatable, Sendable, Identifiable {
+    public let path: String
+    public let name: String
+    public let isDirectory: Bool
+    public let byteCount: Int64
+    public let modifiedAt: Date?
+
+    public var id: String { path }
+}
+
+/// A deliberately sandboxed local workspace store. External Files-provider
+/// URLs must be handled by a separate security-scoped document adapter.
+public final class WorkspaceStore: @unchecked Sendable {
+    public let rootURL: URL
+    private let fileManager: FileManager
+    private let maximumReadBytes: Int
+
+    public init(rootURL: URL, fileManager: FileManager = .default,
+                maximumReadBytes: Int = 16 * 1024 * 1024) throws {
+        guard rootURL.isFileURL, maximumReadBytes > 0 else {
+            throw WorkspaceStoreError.invalidPath
+        }
+        self.rootURL = rootURL.standardizedFileURL
+        self.fileManager = fileManager
+        self.maximumReadBytes = maximumReadBytes
+        try fileManager.createDirectory(at: self.rootURL, withIntermediateDirectories: true)
+        try rejectSymbolicLink(at: self.rootURL)
+    }
+
+    /// Lists only immediate children. The empty path denotes the workspace root.
+    public func list(_ relativePath: String = "") throws -> [WorkspaceItem] {
+        let directory = try resolve(relativePath, allowRoot: true)
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: directory.path, isDirectory: &isDirectory) else {
+            throw WorkspaceStoreError.notFound
+        }
+        guard isDirectory.boolValue else { throw WorkspaceStoreError.notDirectory }
+        let urls = try fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        )
+        return try urls.map { url in
+            try rejectSymbolicLink(at: url)
+            let values = try url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey])
+            let path = relativePath.isEmpty ? url.lastPathComponent : relativePath + "/" + url.lastPathComponent
+            return WorkspaceItem(path: path, name: url.lastPathComponent,
+                                 isDirectory: values.isDirectory ?? false,
+                                 byteCount: Int64(values.fileSize ?? 0),
+                                 modifiedAt: values.contentModificationDate)
+        }.sorted {
+            if $0.isDirectory != $1.isDirectory { return $0.isDirectory }
+            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+    }
+
+    public func read(_ relativePath: String) throws -> Data {
+        let url = try resolve(relativePath, allowRoot: false)
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
+            throw WorkspaceStoreError.notFound
+        }
+        guard !isDirectory.boolValue else { throw WorkspaceStoreError.isDirectory }
+        let values = try url.resourceValues(forKeys: [.fileSizeKey])
+        if let size = values.fileSize, size > maximumReadBytes {
+            throw WorkspaceStoreError.fileTooLarge
+        }
+        let data = try Data(contentsOf: url, options: [.mappedIfSafe])
+        guard data.count <= maximumReadBytes else { throw WorkspaceStoreError.fileTooLarge }
+        return data
+    }
+
+    public func write(_ data: Data, to relativePath: String) throws {
+        guard data.count <= maximumReadBytes else { throw WorkspaceStoreError.fileTooLarge }
+        let url = try resolve(relativePath, allowRoot: false)
+        let parent = url.deletingLastPathComponent()
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: parent.path, isDirectory: &isDirectory) else {
+            throw WorkspaceStoreError.notFound
+        }
+        guard isDirectory.boolValue else { throw WorkspaceStoreError.notDirectory }
+        try rejectSymbolicLink(at: parent)
+        if fileManager.fileExists(atPath: url.path) {
+            try rejectSymbolicLink(at: url)
+            var targetIsDirectory: ObjCBool = false
+            fileManager.fileExists(atPath: url.path, isDirectory: &targetIsDirectory)
+            guard !targetIsDirectory.boolValue else { throw WorkspaceStoreError.isDirectory }
+        }
+        try data.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
+    }
+
+    public func createDirectory(_ relativePath: String) throws {
+        let url = try resolve(relativePath, allowRoot: false)
+        let parent = url.deletingLastPathComponent()
+        var parentIsDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: parent.path, isDirectory: &parentIsDirectory) else {
+            throw WorkspaceStoreError.notFound
+        }
+        guard parentIsDirectory.boolValue else { throw WorkspaceStoreError.notDirectory }
+        try rejectSymbolicLink(at: parent)
+        try fileManager.createDirectory(at: url, withIntermediateDirectories: false)
+    }
+
+    public func delete(_ relativePath: String) throws {
+        let url = try resolve(relativePath, allowRoot: false)
+        guard fileManager.fileExists(atPath: url.path) else { throw WorkspaceStoreError.notFound }
+        try rejectSymbolicLink(at: url)
+        try fileManager.removeItem(at: url)
+    }
+
+    private func resolve(_ path: String, allowRoot: Bool) throws -> URL {
+        if path.isEmpty {
+            guard allowRoot else { throw WorkspaceStoreError.invalidPath }
+            return rootURL
+        }
+        guard !path.hasPrefix("/"), !path.contains("\\"), !path.unicodeScalars.contains(where: { $0.value == 0 }) else {
+            throw WorkspaceStoreError.invalidPath
+        }
+        let components = path.split(separator: "/", omittingEmptySubsequences: false)
+        guard !components.isEmpty,
+              components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else {
+            throw WorkspaceStoreError.invalidPath
+        }
+        let candidate = components.reduce(rootURL) { $0.appendingPathComponent(String($1), isDirectory: false) }
+            .standardizedFileURL
+        let prefix = rootURL.path.hasSuffix("/") ? rootURL.path : rootURL.path + "/"
+        guard candidate.path.hasPrefix(prefix) else { throw WorkspaceStoreError.outsideWorkspace }
+        try rejectExistingSymlinkComponents(for: candidate)
+        return candidate
+    }
+
+    private func rejectExistingSymlinkComponents(for url: URL) throws {
+        let relative = String(url.path.dropFirst(rootURL.path.count)).split(separator: "/")
+        var current = rootURL
+        for component in relative {
+            current.appendPathComponent(String(component))
+            if fileManager.fileExists(atPath: current.path) {
+                try rejectSymbolicLink(at: current)
+            }
+        }
+    }
+
+    private func rejectSymbolicLink(at url: URL) throws {
+        let values = try url.resourceValues(forKeys: [.isSymbolicLinkKey])
+        if values.isSymbolicLink == true { throw WorkspaceStoreError.symbolicLink }
+    }
+}
