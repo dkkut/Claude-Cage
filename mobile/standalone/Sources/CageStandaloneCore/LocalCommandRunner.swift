@@ -188,12 +188,16 @@ public actor LocalCommandRunner {
         case LocalCommandError.unsupportedSyntax: return "Синтаксис не поддерживается. Нет shell-операторов, пайпов или перенаправлений."
         case LocalCommandError.unknownCommand(let name): return "Неизвестная команда: \(name). Напишите help."
         case LocalCommandError.invalidArguments(let usage): return "Неверные аргументы. Использование: \(usage)"
-        case LocalCommandError.directoryNotFound, WorkspaceStoreError.notDirectory: return "Папка не найдена."
-        case LocalCommandError.fileNotFound, WorkspaceStoreError.notFound: return "Файл не найден."
+        case LocalCommandError.directoryNotFound, WorkspaceStoreError.notFound: return "Папка или файл не найдены."
+        case WorkspaceStoreError.notDirectory: return "Путь не является папкой."
+        case LocalCommandError.fileNotFound: return "Файл не найден."
         case LocalCommandError.fileAlreadyExists, WorkspaceStoreError.alreadyExists: return "Файл с таким именем уже существует."
         case LocalCommandError.notUTF8Text: return "Файл не является UTF-8 текстом."
         case WorkspaceStoreError.isDirectory: return "Указанный путь является папкой, а не файлом."
         case LocalCommandError.outputTooLarge: return "Вывод превышает установленный лимит."
+        case WorkspaceStoreError.fileTooLarge: return "Файл превышает допустимый размер."
+        case WorkspaceStoreError.invalidPath: return "Некорректный путь."
+        case WorkspaceStoreError.symbolicLink: return "Операции с символическими ссылками запрещены."
         case LocalCommandError.outsideWorkspace, WorkspaceStoreError.outsideWorkspace: return "Путь выходит за пределы рабочей папки."
         default: return error.localizedDescription
         }
