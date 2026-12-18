@@ -15,6 +15,8 @@ public final class WorkspaceBrowserModel: ObservableObject {
     @Published public var isImportingFile = false
     @Published public var isCreatingFolder = false
     @Published public var folderName = ""
+    @Published public var isCreatingFile = false
+    @Published public var fileName = ""
 
     private let catalog: WorkspaceProjectCatalog?
     private var activeStore: WorkspaceStore?
@@ -81,6 +83,32 @@ public final class WorkspaceBrowserModel: ObservableObject {
             folderName = ""
             isCreatingFolder = false
             try refreshDirectory()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    public func createTextFile() {
+        guard let activeStore else { return }
+        let name = fileName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !name.contains("/"), !name.contains("\\"), name != ".", name != ".." else {
+            errorMessage = "Укажите корректное имя файла без символов / и \\."
+            return
+        }
+        do {
+            let existing = Set(try activeStore.list(currentDirectory).map(\.name))
+            guard !existing.contains(name) else {
+                errorMessage = "Файл с таким именем уже существует."
+                return
+            }
+            let path = currentDirectory.isEmpty ? name : currentDirectory + "/" + name
+            try activeStore.write(Data(), to: path)
+            fileName = ""
+            isCreatingFile = false
+            try refreshDirectory()
+            if let item = items.first(where: { $0.path == path }) {
+                openDocument(item)
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -234,6 +262,11 @@ public struct WorkspaceBrowserView: View {
                                 Label("Новая папка", systemImage: "folder.badge.plus")
                             }
                             Button {
+                                model.isCreatingFile = true
+                            } label: {
+                                Label("Новый текстовый файл", systemImage: "doc.badge.plus")
+                            }
+                            Button {
                                 model.isImportingFile = true
                             } label: {
                                 Label("Импортировать файл", systemImage: "square.and.arrow.down")
@@ -254,6 +287,11 @@ public struct WorkspaceBrowserView: View {
                 TextField("Название папки", text: $model.folderName)
                 Button("Создать", action: model.createFolder)
                 Button("Отмена", role: .cancel) { model.folderName = "" }
+            }
+            .alert("Новый текстовый файл", isPresented: $model.isCreatingFile) {
+                TextField("Например, README.md", text: $model.fileName)
+                Button("Создать", action: model.createTextFile)
+                Button("Отмена", role: .cancel) { model.fileName = "" }
             }
             .alert("Не удалось выполнить действие", isPresented: Binding(
                 get: { model.errorMessage != nil },
