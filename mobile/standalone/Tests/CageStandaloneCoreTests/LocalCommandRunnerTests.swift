@@ -13,13 +13,19 @@ final class LocalCommandRunnerTests: XCTestCase {
         XCTAssertTrue(help.output.contains("Ограниченная локальная консоль") == false)
         XCTAssertTrue(help.output.contains("mkdir"))
 
-        XCTAssertEqual(await runner.run("mkdir Sources").isError, false)
-        XCTAssertEqual(await runner.run("cd Sources").currentDirectory, "/Sources")
-        XCTAssertEqual(await runner.run("touch main.swift").isError, false)
+        let mkdir = await runner.run("mkdir Sources")
+        let cdInto = await runner.run("cd Sources")
+        let touch = await runner.run("touch main.swift")
+        let pwd = await runner.run("pwd")
+        let cdOut = await runner.run("cd ..")
+        let listing = await runner.run("ls")
+        XCTAssertFalse(mkdir.isError)
+        XCTAssertEqual(cdInto.currentDirectory, "/Sources")
+        XCTAssertFalse(touch.isError)
         XCTAssertEqual(try store.read("Sources/main.swift"), Data())
-        XCTAssertEqual(await runner.run("pwd").output, "/Sources")
-        XCTAssertEqual(await runner.run("cd ..").currentDirectory, "/")
-        XCTAssertEqual(await runner.run("ls").output, "Sources/")
+        XCTAssertEqual(pwd.output, "/Sources")
+        XCTAssertEqual(cdOut.currentDirectory, "/")
+        XCTAssertEqual(listing.output, "Sources/")
     }
 
     func testCatAndQuotedEcho() async throws {
@@ -29,8 +35,10 @@ final class LocalCommandRunnerTests: XCTestCase {
         try store.write(Data("Hello Cage".utf8), to: "hello.txt")
         let runner = LocalCommandRunner(store: store)
 
-        XCTAssertEqual(await runner.run("cat hello.txt").output, "Hello Cage")
-        XCTAssertEqual(await runner.run("echo \"hello world\"").output, "hello world")
+        let cat = await runner.run("cat hello.txt")
+        let echo = await runner.run("echo \"hello world\"")
+        XCTAssertEqual(cat.output, "Hello Cage")
+        XCTAssertEqual(echo.output, "hello world")
     }
 
     func testRejectsShellOperatorsAndUnknownCommands() async throws {
@@ -39,10 +47,14 @@ final class LocalCommandRunnerTests: XCTestCase {
         let store = try WorkspaceStore(rootURL: root)
         let runner = LocalCommandRunner(store: store)
 
-        XCTAssertTrue((await runner.run("echo safe; rm -rf /")).isError)
-        XCTAssertTrue((await runner.run("echo safe | cat")).isError)
-        XCTAssertTrue((await runner.run("sh -c whoami")).isError)
-        XCTAssertTrue((await runner.run("unknown-command")).isError)
+        let semicolon = await runner.run("echo safe; rm -rf /")
+        let pipe = await runner.run("echo safe | cat")
+        let shell = await runner.run("sh -c whoami")
+        let unknown = await runner.run("unknown-command")
+        XCTAssertTrue(semicolon.isError)
+        XCTAssertTrue(pipe.isError)
+        XCTAssertTrue(shell.isError)
+        XCTAssertTrue(unknown.isError)
         XCTAssertEqual(try store.list("").count, 0)
     }
 
@@ -52,9 +64,12 @@ final class LocalCommandRunnerTests: XCTestCase {
         let store = try WorkspaceStore(rootURL: root)
         let runner = LocalCommandRunner(store: store)
 
-        XCTAssertTrue((await runner.run("cd ..")).isError)
-        XCTAssertTrue((await runner.run("cat ../../etc/passwd")).isError)
-        XCTAssertEqual(await runner.run("pwd").output, "/")
+        let escape = await runner.run("cd ..")
+        let outside = await runner.run("cat ../../etc/passwd")
+        let pwd = await runner.run("pwd")
+        XCTAssertTrue(escape.isError)
+        XCTAssertTrue(outside.isError)
+        XCTAssertEqual(pwd.output, "/")
     }
 
     func testTouchNeverOverwritesExistingFile() async throws {
@@ -64,7 +79,8 @@ final class LocalCommandRunnerTests: XCTestCase {
         try store.write(Data("keep".utf8), to: "existing.txt")
         let runner = LocalCommandRunner(store: store)
 
-        XCTAssertTrue((await runner.run("touch existing.txt")).isError)
+        let touch = await runner.run("touch existing.txt")
+        XCTAssertTrue(touch.isError)
         XCTAssertEqual(try store.read("existing.txt"), Data("keep".utf8))
     }
 }
