@@ -84,7 +84,7 @@ final class LocalCommandRunnerTests: XCTestCase {
         let wc = await runner.run("wc notes.txt")
         let grep = await runner.run("grep beta notes.txt")
         XCTAssertEqual(head.output, "Alpha one\nBeta two")
-        XCTAssertEqual(tail.output, "Gamma three\n")
+        XCTAssertEqual(tail.output, "Gamma three")
         XCTAssertTrue(wc.output.contains("3 строк"))
         XCTAssertTrue(wc.output.contains("6 слов"))
         XCTAssertEqual(grep.output, "2:Beta two")
@@ -129,6 +129,24 @@ final class LocalCommandRunnerTests: XCTestCase {
         let runner = LocalCommandRunner(store: store)
         let result = await runner.run("find")
         XCTAssertTrue(result.isError)
+    }
+
+    func testTextInspectionHandlesEmptyAndSingleNewlineFiles() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try WorkspaceStore(rootURL: root)
+        try store.write(Data(), to: "empty.txt")
+        try store.write(Data("\n".utf8), to: "blank.txt")
+        let runner = LocalCommandRunner(store: store)
+
+        let emptyHead = await runner.run("head empty.txt")
+        let emptyTail = await runner.run("tail empty.txt")
+        let blankTail = await runner.run("tail blank.txt")
+        let blankCount = await runner.run("wc blank.txt")
+        XCTAssertEqual(emptyHead.output, "")
+        XCTAssertEqual(emptyTail.output, "")
+        XCTAssertEqual(blankTail.output, "")
+        XCTAssertTrue(blankCount.output.contains("1 строк"))
     }
 
     func testTouchNeverOverwritesExistingFile() async throws {
