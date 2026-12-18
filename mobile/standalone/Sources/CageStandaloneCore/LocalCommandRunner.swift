@@ -54,6 +54,10 @@ public actor LocalCommandRunner {
                   ls [путь]           список файлов и папок
                   cd [путь]           перейти в папку (.. не выйдет за пределы проекта)
                   cat <файл>          вывести UTF-8 текстовый файл
+                  head [-n N] <файл>  первые N строк (по умолчанию 10)
+                  tail [-n N] <файл>  последние N строк (по умолчанию 10)
+                  wc <файл>           строки, слова и байты
+                  grep <текст> <файл> найти строки по подстроке
                   mkdir <папка>       создать папку
                   touch <файл>        создать пустой файл, не перезаписывая существующий
                   echo <текст...>     вывести текст
@@ -85,6 +89,37 @@ public actor LocalCommandRunner {
                     throw LocalCommandError.notUTF8Text
                 }
                 output = text
+            case "head", "tail":
+                let (count, path) = try Self.lineCommandArguments(values, usage: "(command) [-n N] <файл>")
+                let data: Data
+                do { data = try store.read(resolve(path)) }
+                catch WorkspaceStoreError.notFound { throw LocalCommandError.fileNotFound }
+                guard let text = String(data: data, encoding: .utf8) else { throw LocalCommandError.notUTF8Text }
+                let lines = text.components(separatedBy: .newlines)
+                let selected = command == "head" ? Array(lines.prefix(count)) : Array(lines.suffix(count))
+                output = selected.joined(separator: "\n")
+            case "wc":
+                guard values.count == 1 else { throw LocalCommandError.invalidArguments("wc <файл>") }
+                let data: Data
+                do { data = try store.read(resolve(values[0])) }
+                catch WorkspaceStoreError.notFound { throw LocalCommandError.fileNotFound }
+                guard let text = String(data: data, encoding: .utf8) else { throw LocalCommandError.notUTF8Text }
+                let lines = text.isEmpty ? 0 : text.components(separatedBy: .newlines).count - (text.hasSuffix("\n") ? 1 : 0)
+                let words = text.split(whereSeparator: \.isWhitespace).count
+                output = "(lines) строк, (words) слов, (data.count) байт"
+            case "grep":
+                guard values.count == 2, !values[0].isEmpty else {
+                    throw LocalCommandError.invalidArguments("grep <текст> <файл>")
+                }
+                let data: Data
+                do { data = try store.read(resolve(values[1])) }
+                catch WorkspaceStoreError.notFound { throw LocalCommandError.fileNotFound }
+                guard let text = String(data: data, encoding: .utf8) else { throw LocalCommandError.notUTF8Text }
+                let needle = values[0].folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                output = text.components(separatedBy: .newlines).enumerated().compactMap { index, line in
+                    let candidate = line.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                    return candidate.contains(needle) ? "(index + 1):(line)" : nil
+                }.joined(separator: "\n")
             case "mkdir":
                 guard values.count == 1 else { throw LocalCommandError.invalidArguments("mkdir <папка>") }
                 do { try store.createDirectory(resolve(values[0])) }
@@ -113,6 +148,22 @@ public actor LocalCommandRunner {
                 isError: true
             )
         }
+    }
+
+    private static func lineCommandArguments(_ values: [String], usage: String) throws -> (Int, String) {
+        let count: Int
+        let path: String
+        if values.count == 1 {
+            count = 10
+            path = values[0]
+        } else if values.count == 3, values[0] == "-n", let parsed = Int(values[1]), (1...1_000).contains(parsed) {
+            count = parsed
+            path = values[2]
+        } else {
+            throw LocalCommandError.invalidArguments(usage)
+        }
+        guard !path.isEmpty else { throw LocalCommandError.invalidArguments(usage) }
+        return (count, path)
     }
 
     private func resolve(_ path: String) throws -> String {
