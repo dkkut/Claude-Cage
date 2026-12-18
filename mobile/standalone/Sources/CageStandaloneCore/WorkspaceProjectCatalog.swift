@@ -4,6 +4,7 @@ public enum WorkspaceProjectError: Error, Equatable {
     case invalidName
     case duplicateName
     case projectNotFound
+    case invalidProjectPath
 }
 
 /// Stable project metadata. The UUID-based storage path does not change when
@@ -123,7 +124,14 @@ public actor WorkspaceProjectCatalog {
         guard let project = projects.first(where: { $0.id == id }) else {
             throw WorkspaceProjectError.projectNotFound
         }
-        return try WorkspaceStore(rootURL: store.rootURL.appendingPathComponent(project.relativePath, isDirectory: true))
+        let expectedPath = "projects/" + project.id.uuidString.lowercased()
+        guard project.relativePath == expectedPath else {
+            throw WorkspaceProjectError.invalidProjectPath
+        }
+        // Verify the catalog entry points to an existing real directory before
+        // constructing WorkspaceStore, whose initializer creates missing roots.
+        _ = try store.list(expectedPath)
+        return try WorkspaceStore(rootURL: store.rootURL.appendingPathComponent(expectedPath, isDirectory: true))
     }
 
     private func persist() throws {
