@@ -96,7 +96,7 @@ public struct LocalCommandConsoleView: View {
             let result = await runner.run(line)
             await MainActor.run {
                 currentDirectory = result.currentDirectory
-                transcript += result.output + "\n"
+                transcript += (result.isError ? "Ошибка: " : "") + result.output + "\n"
                 if transcript.count > 32_000 {
                     transcript = String(transcript.suffix(24_000))
                 }
