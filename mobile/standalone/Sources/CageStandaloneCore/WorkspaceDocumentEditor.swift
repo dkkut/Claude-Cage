@@ -51,11 +51,11 @@ public actor WorkspaceDocumentEditor {
         guard let updated = buffer.text.data(using: .utf8) else {
             throw WorkspaceEditorError.unsupportedEncoding
         }
-        let current = try store.read(buffer.path)
-        guard current == buffer.originalData else {
+        do {
+            try store.write(updated, to: buffer.path, ifCurrentDataEquals: buffer.originalData)
+        } catch WorkspaceStoreError.fileChanged {
             throw WorkspaceEditorError.concurrentModification
         }
-        try store.write(updated, to: buffer.path)
         return WorkspaceDocumentBuffer(path: buffer.path, text: buffer.text, originalData: updated)
     }
 }
