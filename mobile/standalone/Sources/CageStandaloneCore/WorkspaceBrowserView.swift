@@ -97,6 +97,10 @@ public final class WorkspaceBrowserModel: ObservableObject {
                 _ = try await catalog.markOpened(id: project.id)
                 selectedProject = project
                 currentDirectory = ""
+                searchText = ""
+                searchResults = []
+                searchNotice = nil
+                isSearching = false
                 try refreshDirectory()
                 await reloadProjects()
             } catch {
