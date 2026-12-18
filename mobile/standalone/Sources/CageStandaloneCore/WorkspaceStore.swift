@@ -27,6 +27,7 @@ public final class WorkspaceStore: @unchecked Sendable {
     public let rootURL: URL
     private let fileManager: FileManager
     private let maximumReadBytes: Int
+    private let lock = NSRecursiveLock()
 
     public init(rootURL: URL, fileManager: FileManager = .default,
                 maximumReadBytes: Int = 16 * 1024 * 1024) throws {
@@ -42,6 +43,8 @@ public final class WorkspaceStore: @unchecked Sendable {
 
     /// Lists only immediate children. The empty path denotes the workspace root.
     public func list(_ relativePath: String = "") throws -> [WorkspaceItem] {
+        lock.lock()
+        defer { lock.unlock() }
         let directory = try resolve(relativePath, allowRoot: true)
         var isDirectory: ObjCBool = false
         guard fileManager.fileExists(atPath: directory.path, isDirectory: &isDirectory) else {
@@ -68,6 +71,8 @@ public final class WorkspaceStore: @unchecked Sendable {
     }
 
     public func read(_ relativePath: String) throws -> Data {
+        lock.lock()
+        defer { lock.unlock() }
         let url = try resolve(relativePath, allowRoot: false)
         var isDirectory: ObjCBool = false
         guard fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
@@ -84,6 +89,8 @@ public final class WorkspaceStore: @unchecked Sendable {
     }
 
     public func write(_ data: Data, to relativePath: String) throws {
+        lock.lock()
+        defer { lock.unlock() }
         guard data.count <= maximumReadBytes else { throw WorkspaceStoreError.fileTooLarge }
         let url = try resolve(relativePath, allowRoot: false)
         let parent = url.deletingLastPathComponent()
@@ -103,6 +110,8 @@ public final class WorkspaceStore: @unchecked Sendable {
     }
 
     public func createDirectory(_ relativePath: String) throws {
+        lock.lock()
+        defer { lock.unlock() }
         let url = try resolve(relativePath, allowRoot: false)
         let parent = url.deletingLastPathComponent()
         var parentIsDirectory: ObjCBool = false
@@ -115,6 +124,8 @@ public final class WorkspaceStore: @unchecked Sendable {
     }
 
     public func delete(_ relativePath: String) throws {
+        lock.lock()
+        defer { lock.unlock() }
         let url = try resolve(relativePath, allowRoot: false)
         guard fileManager.fileExists(atPath: url.path) else { throw WorkspaceStoreError.notFound }
         try rejectSymbolicLink(at: url)
