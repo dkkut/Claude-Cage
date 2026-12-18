@@ -53,6 +53,22 @@
 		070000000000000000000303 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (060000000000000000000304,060000000000000000000305,060000000000000000000307); runOnlyForDeploymentPostprocessing = 0;};
 		080000000000000000000303 = {isa = XCBuildConfiguration; buildSettings = {"GCC_PREPROCESSOR_DEFINITIONS[sdk=iphonesimulator*]" = ("$(inherited)", "CAGE_SIMULATOR_DEBUG=1"); ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; INFOPLIST_FILE = CageMobile/Info.plist; PRODUCT_BUNDLE_IDENTIFIER = "$(CAGE_APP_ID)"; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_OBJC_BRIDGING_HEADER = CageMobile/NativeConnection.h; TARGETED_DEVICE_FAMILY = "1,2";}; name = Debug;};
 		080000000000000000000304 = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; INFOPLIST_FILE = CageMobile/Info.plist; PRODUCT_BUNDLE_IDENTIFIER = "$(CAGE_APP_ID)"; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_OBJC_BRIDGING_HEADER = CageMobile/NativeConnection.h; TARGETED_DEVICE_FAMILY = "1,2";}; name = Release;};
+		020000000000000000000401 = {isa = PBXGroup; children = (050000000000000000000401,050000000000000000000402); name = CageStandalone; path = ../standalone/ios; sourceTree = SOURCE_ROOT;};
+		050000000000000000000401 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CageStandaloneApp.swift; sourceTree = "<group>";};
+		050000000000000000000402 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>";};
+		050000000000000000000407 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = CageStandalone.app; sourceTree = BUILT_PRODUCTS_DIR;};
+		060000000000000000000401 = {isa = PBXBuildFile; fileRef = 050000000000000000000401;};
+		060000000000000000000402 = {isa = PBXBuildFile; productRef = 090000000000000000000402;};
+		070000000000000000000401 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (060000000000000000000401); runOnlyForDeploymentPostprocessing = 0;};
+		070000000000000000000402 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (060000000000000000000402); runOnlyForDeploymentPostprocessing = 0;};
+		070000000000000000000403 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+		040000000000000000000401 = {isa = PBXNativeTarget; buildConfigurationList = 030000000000000000000401; buildPhases = (070000000000000000000401,070000000000000000000402,070000000000000000000403); buildRules = (); dependencies = (); name = CageStandalone; packageProductDependencies = (090000000000000000000402); productName = CageStandalone; productReference = 050000000000000000000407; productType = "com.apple.product-type.application";};
+		030000000000000000000401 = {isa = XCConfigurationList; buildConfigurations = (080000000000000000000401,080000000000000000000402); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+		080000000000000000000401 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = ../standalone/ios/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 17.0; PRODUCT_BUNDLE_IDENTIFIER = io.github.dkkut.claude-cage.standalone; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2";}; name = Debug;};
+		080000000000000000000402 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = ../standalone/ios/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 17.0; PRODUCT_BUNDLE_IDENTIFIER = io.github.dkkut.claude-cage.standalone; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2";}; name = Release;};
+		090000000000000000000401 = {isa = XCLocalSwiftPackageReference; relativePath = ../standalone;};
+		090000000000000000000402 = {isa = XCSwiftPackageProductDependency; package = 090000000000000000000401; productName = CageStandaloneCore;};
+
 	};
 	rootObject = 010000000000000000000001;
 }
