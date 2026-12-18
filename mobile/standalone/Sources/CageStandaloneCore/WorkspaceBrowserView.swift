@@ -20,6 +20,10 @@ public final class WorkspaceBrowserModel: ObservableObject {
     @Published public var isCreatingFile = false
     @Published public var fileName = ""
     @Published public var isConsolePresented = false
+    @Published public var searchText = ""
+    @Published public private(set) var searchResults: [WorkspaceSearchMatch] = []
+    @Published public private(set) var isSearching = false
+    @Published public private(set) var searchNotice: String?
 
     private let catalog: WorkspaceProjectCatalog?
     private var activeStore: WorkspaceStore?
@@ -177,6 +181,57 @@ public final class WorkspaceBrowserModel: ObservableObject {
         }
     }
 
+    public func performSearch() {
+        let query = searchText
+        guard let activeStore else {
+            searchResults = []
+            searchNotice = nil
+            return
+        }
+        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            searchResults = []
+            searchNotice = nil
+            isSearching = false
+            return
+        }
+        isSearching = true
+        let searcher = WorkspaceSearch(store: activeStore)
+        Task {
+            do {
+                let result = try await Task.detached(priority: .userInitiated) {
+                    try searcher.search(query)
+                }.value
+                guard searchText == query else { return }
+                searchResults = result.matches
+                var notices: [String] = []
+                if result.skippedLargeFiles > 0 {
+                    notices.append("Пропущено крупных файлов: \(result.skippedLargeFiles)")
+                }
+                if result.wasTruncated {
+                    notices.append("Показана часть результатов. Уточните запрос.")
+                }
+                searchNotice = notices.isEmpty ? nil : notices.joined(separator: " · ")
+            } catch {
+                guard searchText == query else { return }
+                errorMessage = error.localizedDescription
+                searchResults = []
+            }
+            if searchText == query { isSearching = false }
+        }
+    }
+
+    public func openSearchMatch(_ match: WorkspaceSearchMatch) {
+        guard let activeEditor else { return }
+        Task {
+            do {
+                document = try await activeEditor.open(match.path)
+                isEditorPresented = true
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
     public func openDirectory(_ item: WorkspaceItem) {
         guard item.isDirectory else { return }
         currentDirectory = item.path
@@ -192,6 +247,9 @@ public final class WorkspaceBrowserModel: ObservableObject {
             activeEditor = nil
             commandRunner = nil
             isConsolePresented = false
+            searchText = ""
+            searchResults = []
+            searchNotice = nil
             items = []
             return
         }
@@ -260,6 +318,10 @@ public struct WorkspaceBrowserView: View {
                 } else {
                     projectList
                 }
+            }
+            .searchable(text: $model.searchText, prompt: model.selectedProject == nil ? "Поиск проектов" : "Поиск по проекту")
+            .onChange(of: model.searchText) { _, _ in
+                if model.selectedProject != nil { model.performSearch() }
             }
             .navigationTitle(model.selectedProject?.name ?? "Проекты")
             .tint(theme.accent)
@@ -401,7 +463,55 @@ public struct WorkspaceBrowserView: View {
     }
 
     private var fileList: some View {
-        List(model.items) { item in
+        Group {
+            if !model.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                List(model.searchResults) { match in
+                    Button {
+                        model.openSearchMatch(match)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Image(systemName: "doc.text.magnifyingglass")
+                                    .foregroundStyle(theme.accent)
+                                Text(match.path)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(theme.ink)
+                                    .lineLimit(1)
+                            }
+                            Text(match.preview.isEmpty ? "Совпадение в имени файла" : match.preview)
+                                .font(.caption)
+                                .foregroundStyle(theme.muted)
+                                .lineLimit(2)
+                            if let line = match.lineNumber {
+                                Text("Строка \(line)")
+                                    .font(.caption2)
+                                    .foregroundStyle(theme.muted)
+                            }
+                        }
+                    }
+                    .listRowBackground(theme.paper)
+                }
+                .overlay {
+                    if model.searchResults.isEmpty && !model.isSearching {
+                        ContentUnavailableView("Ничего не найдено", systemImage: "doc.text.magnifyingglass",
+                                               description: Text("Попробуйте изменить поисковый запрос."))
+                    }
+                }
+                .safeAreaInset(edge: .bottom) {
+                    if model.isSearching || model.searchNotice != nil {
+                        HStack(spacing: 8) {
+                            if model.isSearching { ProgressView() }
+                            if let notice = model.searchNotice {
+                                Text(notice).font(.caption).foregroundStyle(theme.muted)
+                            }
+                        }
+                        .padding(.horizontal)
+                        .padding(.vertical, 6)
+                        .background(theme.paper)
+                    }
+                }
+            } else {
+                List(model.items) { item in
             Button {
                 if item.isDirectory { model.openDirectory(item) }
                 else { model.openDocument(item) }
@@ -430,10 +540,12 @@ public struct WorkspaceBrowserView: View {
         }
         .scrollContentBackground(.hidden)
         .background(theme.paper)
-        .overlay {
-            if model.items.isEmpty {
-                ContentUnavailableView("Папка пуста", systemImage: "folder",
-                                       description: Text("В этой директории пока нет файлов."))
+                .overlay {
+                    if model.items.isEmpty {
+                        ContentUnavailableView("Папка пуста", systemImage: "folder",
+                                               description: Text("В этой директории пока нет файлов."))
+                    }
+                }
             }
         }
     }
