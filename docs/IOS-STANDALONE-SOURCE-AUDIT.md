@@ -105,3 +105,8 @@ The SwiftUI browser is a functional first shell, not yet a visual match for the 
 - The target uses bundle ID `io.github.dkkut.claude-cage.standalone`, iOS 17 minimum, and an app-private Application Support workspace.
 - Build instructions and scope limits: `docs/IOS-STANDALONE-APP-TARGET.md`.
 - GitHub Actions now also builds the new target for the iOS Simulator SDK. No successful run has been verified yet; do not treat the target as build-validated or IPA-ready.
+
+## Native shell progress
+
+- `CageWorkbenchShell`: a native iPhone tab shell for the local workspace, capability-status center, and system/light/dark appearance preference. The capability center deliberately exposes incomplete/blocked items as status information rather than fake launchable tools.
+- The workspace browser now supports creating subfolders in addition to projects, navigation, text editing, conflict-aware saves, and Files import. Folder creation is covered by `WorkspaceStoreTests`.
