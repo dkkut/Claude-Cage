@@ -149,6 +149,37 @@ final class LocalCommandRunnerTests: XCTestCase {
         XCTAssertTrue(blankCount.output.contains("1 строк"))
     }
 
+    func testTreeShowsNestedWorkspaceStructure() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try WorkspaceStore(rootURL: root)
+        try store.createDirectory("Sources")
+        try store.createDirectory("Sources/Models")
+        try store.write(Data("struct User {}".utf8), to: "Sources/Models/User.swift")
+        try store.write(Data("let value = 1".utf8), to: "Sources/main.swift")
+        let runner = LocalCommandRunner(store: store)
+
+        let tree = await runner.run("tree")
+        XCTAssertFalse(tree.isError)
+        XCTAssertTrue(tree.output.contains("Sources/"))
+        XCTAssertTrue(tree.output.contains("Models/"))
+        XCTAssertTrue(tree.output.contains("User.swift"))
+        XCTAssertTrue(tree.output.contains("main.swift"))
+
+        let scopedTree = await runner.run("tree Sources/Models")
+        XCTAssertFalse(scopedTree.isError)
+        XCTAssertTrue(scopedTree.output.contains("User.swift"))
+        XCTAssertFalse(scopedTree.output.contains("main.swift"))
+    }
+
+    func testTreeRejectsTooManyArguments() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try WorkspaceStore(rootURL: root)
+        let runner = LocalCommandRunner(store: store)
+        XCTAssertTrue((await runner.run("tree one two")).isError)
+    }
+
     func testTouchNeverOverwritesExistingFile() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
