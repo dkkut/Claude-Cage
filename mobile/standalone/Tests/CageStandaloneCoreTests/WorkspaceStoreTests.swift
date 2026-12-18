@@ -66,6 +66,22 @@ final class WorkspaceStoreTests: XCTestCase {
         XCTAssertThrowsError(try store.read("large.txt"))
     }
 
+    func testCompareAndWriteRejectsChangedContent() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try WorkspaceStore(rootURL: root)
+        try store.write(Data("initial".utf8), to: "document.txt")
+        try store.write(Data("external".utf8), to: "document.txt")
+
+        XCTAssertThrowsError(
+            try store.write(Data("overwrite".utf8), to: "document.txt",
+                            ifCurrentDataEquals: Data("initial".utf8))
+        ) { error in
+            XCTAssertEqual(error as? WorkspaceStoreError, .fileChanged)
+        }
+        XCTAssertEqual(try store.read("document.txt"), Data("external".utf8))
+    }
+
     func testCannotDeleteWorkspaceRoot() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
