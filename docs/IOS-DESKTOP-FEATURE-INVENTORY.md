@@ -19,7 +19,7 @@ This inventory is grounded in the current repository source. It deliberately sep
 | Feature | Source evidence | iOS work |
 |---|---|---|
 | CLI session list, archive, restore, delete, pin/filter | `cli-sessions.jsx`, `cli-session-state.mjs` | UI/state portable; requires a supported local process/session runtime |
-| Interactive terminal stream, reconnect/replay, resize | `terminal-stream.mjs`, terminal components | Protocol/UI may be portable; PTY/process creation and lifecycle need an iOS-specific implementation |
+| Interactive terminal stream, reconnect/replay, resize | `terminal-stream.mjs`, terminal components | A first native local console now executes a deliberately limited set of sandboxed workspace commands (`pwd`, `ls`, `cd`, `cat`, `mkdir`, `touch`, `echo`, `help`). It does not provide a POSIX shell, PTY, process spawning, shell scripts, or Claude Code execution. Full terminal parity remains unimplemented |
 | Claude Code invocation and account scheduling | `cmd/cage/main.go`, `internal/cli`, `ui/src/claude-accounts.jsx` | Provider auth and CLI execution need explicit design; do not assume macOS/Linux CLI binaries run on iOS |
 | Workbench account state and usage | `claude-accounts.jsx`, `account.jsx`, `session-account.jsx` | UI portable; secure credential storage and provider API constraints must be reviewed |
 | Session persistence and recovery | `cli-session-state.mjs`, `paused-session.jsx`, `project-recovery.jsx` | Portable state logic; durable local storage and iOS process suspension handling required |
@@ -77,7 +77,7 @@ Never use `implemented` for a screen-only mock, a remote PC feature, or an unver
 1. Preserve and reuse the existing visual system and pure state modules.
 2. Build the new app shell and secure workspace/file model.
 3. Implement browser, credentials, networking, audio, and notifications adapters.
-4. Implement a local execution engine only after selecting a technically and legally viable runtime; expose its exact language/tool limitations.
+4. Expand local execution only after selecting a technically and legally viable runtime; the current console is intentionally restricted to workspace file operations and must not be presented as a general shell.
 5. Migrate session, terminal, approval, and plugin workflows against real local APIs.
 6. Build on Xcode CI, run unit tests, then validate on a physical iPhone.
 
