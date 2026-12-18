@@ -93,6 +93,20 @@ final class WorkspaceStoreTests: XCTestCase {
         XCTAssertThrowsError(try store.createDirectory("../outside"))
     }
 
+    func testCreateFileIfAbsentNeverOverwritesAndChecksCaseInsensitiveNames() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try WorkspaceStore(rootURL: root)
+        try store.createFileIfAbsent("Notes.txt")
+        XCTAssertEqual(try store.read("Notes.txt"), Data())
+        XCTAssertThrowsError(try store.createFileIfAbsent("notes.TXT")) { error in
+            XCTAssertEqual(error as? WorkspaceStoreError, .alreadyExists)
+        }
+        try store.write(Data("keep".utf8), to: "Existing.txt")
+        XCTAssertThrowsError(try store.createFileIfAbsent("existing.TXT"))
+        XCTAssertEqual(try store.read("Existing.txt"), Data("keep".utf8))
+    }
+
     func testCannotDeleteWorkspaceRoot() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
