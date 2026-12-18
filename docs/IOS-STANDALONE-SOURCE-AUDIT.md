@@ -113,3 +113,15 @@ The SwiftUI browser is a functional first shell, not yet a visual match for the 
 
 - `LocalCommandRunner` and `LocalCommandConsoleView`: first real native command surface, scoped to the selected project workspace. Supported commands are `pwd`, `ls`, `cd`, `cat`, `mkdir`, `touch`, `echo`, and `help`; parser rejects shell operators and does not launch processes. Capability remains `platform_limited`, not full terminal parity.
 - `WorkspaceStore.createFileIfAbsent` serializes case-insensitive existence checks and empty-file creation under the workspace lock; this backs the console's `touch` operation and the file-browser create action. Regression coverage also verifies dangling symlinks are rejected by this path.
+
+
+## Embedded runtime feasibility follow-up
+
+- [x] Inspected the desktop `cmd/cage/main.go` entrypoint and confirmed its host/VM/process-oriented dependency graph.
+- [x] Inspected `mobile/bindings/client.go` and confirmed it exports pairing, saved remote connection, UI lifecycle, and device metadata—not a local Cage host runtime.
+- [x] Inspected `internal/mobilelink/operations.go` and recorded its narrow mobile API allowlist as a preservation boundary.
+- [x] Added `docs/IOS-EMBEDDED-RUNTIME-FEASIBILITY.md` with evidence, execution options, and validation gates.
+- [ ] Select and prototype a genuine iOS-compatible local execution runtime.
+- [ ] Validate that runtime using production storage, cancellation, app lifecycle, resource bounds, and Xcode/device tests.
+
+No desktop runtime or existing mobile pairing code was changed by this audit. No WASM prototype, root Go iOS build, Xcode build, simulator/device run, or IPA build has been verified.
