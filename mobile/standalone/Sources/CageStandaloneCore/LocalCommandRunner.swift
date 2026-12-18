@@ -59,6 +59,7 @@ public actor LocalCommandRunner {
                   wc <файл>           строки, слова и байты
                   grep <текст> <файл> найти строки по подстроке
                   find <имя>           найти файлы и папки по имени во всём проекте
+                  tree [путь]        показать дерево папок и файлов
                   mkdir <папка>       создать папку
                   touch <файл>        создать пустой файл, не перезаписывая существующий
                   echo <текст...>     вывести текст
@@ -127,6 +128,11 @@ public actor LocalCommandRunner {
                     throw LocalCommandError.invalidArguments("find <имя>")
                 }
                 output = try findEntries(matching: values[0])
+            case "tree":
+                guard values.count <= 1 else { throw LocalCommandError.invalidArguments("tree [путь]") }
+                let root = try resolve(values.first ?? ".")
+                _ = try store.list(root)
+                output = try treeEntries(from: root)
             case "mkdir":
                 guard values.count == 1 else { throw LocalCommandError.invalidArguments("mkdir <папка>") }
                 do { try store.createDirectory(resolve(values[0])) }
@@ -155,6 +161,41 @@ public actor LocalCommandRunner {
                 isError: true
             )
         }
+    }
+
+    private func treeEntries(from root: String) throws -> String {
+        let maximumEntries = 1_000
+        let maximumDepth = 8
+        var output: [String] = [root.isEmpty ? "." : root + "/"]
+        var pending: [(path: String, depth: Int)] = [(root, 0)]
+        var scanned = 0
+        var truncated = false
+
+        while let current = pending.popLast() {
+            if current.depth >= maximumDepth {
+                let children = try store.list(current.path)
+                if !children.isEmpty {
+                    output.append(String(repeating: "  ", count: current.depth + 1) + "… (достигнута максимальная глубина)")
+                }
+                continue
+            }
+            let children = try store.list(current.path)
+            for entry in children {
+                guard scanned < maximumEntries else {
+                    truncated = true
+                    break
+                }
+                scanned += 1
+                let prefix = String(repeating: "  ", count: current.depth + 1)
+                output.append(prefix + entry.name + (entry.isDirectory ? "/" : ""))
+                if entry.isDirectory {
+                    pending.append((entry.path, current.depth + 1))
+                }
+            }
+            if truncated { break }
+        }
+        if truncated { output.append("… (вывод ограничен: максимум 1 000 элементов)") }
+        return output.joined(separator: "\n")
     }
 
     private func findEntries(matching rawName: String) throws -> String {
