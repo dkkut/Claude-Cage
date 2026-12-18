@@ -109,4 +109,4 @@ The SwiftUI browser is a functional first shell, not yet a visual match for the 
 ## Native shell progress
 
 - `CageWorkbenchShell`: a native iPhone tab shell for the local workspace, capability-status center, and system/light/dark appearance preference. The capability center deliberately exposes incomplete/blocked items as status information rather than fake launchable tools.
-- The workspace browser now supports creating subfolders in addition to projects, navigation, text editing, conflict-aware saves, and Files import. Folder creation is covered by `WorkspaceStoreTests`.
+- The workspace browser now supports creating subfolders and empty text files in addition to projects, navigation, text editing, conflict-aware saves, and Files import. File creation rejects path separators and case-insensitive name collisions. Folder creation is covered by `WorkspaceStoreTests`.
