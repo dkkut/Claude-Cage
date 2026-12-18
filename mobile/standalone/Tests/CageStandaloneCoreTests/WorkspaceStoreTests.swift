@@ -82,6 +82,17 @@ final class WorkspaceStoreTests: XCTestCase {
         XCTAssertEqual(try store.read("document.txt"), Data("external".utf8))
     }
 
+    func testCreateDirectoryRequiresExistingParentAndRejectsDuplicate() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try WorkspaceStore(rootURL: root)
+        try store.createDirectory("Sources")
+        XCTAssertTrue(try store.list("").first { $0.name == "Sources" }?.isDirectory == true)
+        XCTAssertThrowsError(try store.createDirectory("Sources"))
+        XCTAssertThrowsError(try store.createDirectory("missing/Child"))
+        XCTAssertThrowsError(try store.createDirectory("../outside"))
+    }
+
     func testCannotDeleteWorkspaceRoot() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
