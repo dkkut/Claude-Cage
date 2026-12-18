@@ -11,6 +11,7 @@ public final class WorkspaceBrowserModel: ObservableObject {
     @Published public var errorMessage: String?
     @Published public var isCreatingProject = false
     @Published public var projectName = ""
+    @Published public var isImportingFile = false
 
     private let catalog: WorkspaceProjectCatalog?
     private var activeStore: WorkspaceStore?
@@ -61,6 +62,43 @@ public final class WorkspaceBrowserModel: ObservableObject {
             } catch {
                 errorMessage = error.localizedDescription
             }
+        }
+    }
+
+    public func importFile(from url: URL) {
+        guard let activeStore else { return }
+        let hasAccess = url.startAccessingSecurityScopedResource()
+        defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let values = try url.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
+            guard values.isDirectory != true else {
+                throw WorkspaceStoreError.isDirectory
+            }
+            guard let size = values.fileSize, size <= 16 * 1024 * 1024 else {
+                throw WorkspaceStoreError.fileTooLarge
+            }
+            let data = try Data(contentsOf: url, options: [.mappedIfSafe])
+            let originalName = url.lastPathComponent
+            let existing = Set(try activeStore.list(currentDirectory).map(\\.name))
+            let finalName = Self.uniqueFileName(originalName, existing: existing)
+            let path = currentDirectory.isEmpty ? finalName : currentDirectory + "/" + finalName
+            try activeStore.write(data, to: path)
+            try refreshDirectory()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private static func uniqueFileName(_ name: String, existing: Set<String>) -> String {
+        guard existing.contains(name) else { return name }
+        let url = URL(fileURLWithPath: name)
+        let stem = url.deletingPathExtension().lastPathComponent
+        let ext = url.pathExtension
+        var index = 2
+        while true {
+            let candidate = ext.isEmpty ? "\\(stem) \\(index)" : "\\(stem) \\(index).\\(ext)"
+            if !existing.contains(candidate) { return candidate }
+            index += 1
         }
     }
 
@@ -138,7 +176,7 @@ public struct WorkspaceBrowserView: View {
     public var body: some View {
         NavigationStack {
             Group {
-                if let project = model.selectedProject {
+                if model.selectedProject != nil {
                     fileList
                 } else {
                     projectList
@@ -161,6 +199,13 @@ public struct WorkspaceBrowserView: View {
                             Image(systemName: "plus")
                         }
                         .accessibilityLabel("Создать проект")
+                    } else {
+                        Button {
+                            model.isImportingFile = true
+                        } label: {
+                            Image(systemName: "square.and.arrow.down")
+                        }
+                        .accessibilityLabel("Импортировать файл")
                     }
                 }
             }
@@ -179,6 +224,14 @@ public struct WorkspaceBrowserView: View {
             }
             .sheet(isPresented: $model.isEditorPresented) {
                 documentEditor
+            }
+            .fileImporter(isPresented: $model.isImportingFile, allowedContentTypes: [.item], allowsMultipleSelection: false) { result in
+                switch result {
+                case .success(let urls):
+                    if let url = urls.first { model.importFile(from: url) }
+                case .failure(let error):
+                    model.errorMessage = error.localizedDescription
+                }
             }
         }
     }
