@@ -167,6 +167,8 @@ public actor LocalCommandRunner {
         let maximumEntries = 1_000
         let maximumDepth = 8
         var output: [String] = [root.isEmpty ? "." : root + "/"]
+        var outputBytes = output[0].utf8.count
+        let outputLimit = max(512, min(maximumOutputBytes - 256, 48 * 1024))
         var pending: [(path: String, depth: Int)] = [(root, 0)]
         var scanned = 0
         var truncated = false
@@ -187,7 +189,14 @@ public actor LocalCommandRunner {
                 }
                 scanned += 1
                 let prefix = String(repeating: "  ", count: current.depth + 1)
-                output.append(prefix + entry.name + (entry.isDirectory ? "/" : ""))
+                let line = prefix + entry.name + (entry.isDirectory ? "/" : "")
+                let lineBytes = line.utf8.count + 1
+                guard outputBytes + lineBytes <= outputLimit else {
+                    truncated = true
+                    break
+                }
+                output.append(line)
+                outputBytes += lineBytes
                 if entry.isDirectory {
                     pending.append((entry.path, current.depth + 1))
                 }
