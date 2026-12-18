@@ -55,9 +55,11 @@ The desktop source remains authoritative. The iOS branch must be checked against
 - `OpenSaved` resolves a fresh room using the saved lookup token, then performs the normal authenticated peer connection.
 - Device signer and relay credentials stay outside the WebView.
 
-### Do not conflate the two
+### Do not conflate the two key roles
 
-The repository contains more than one mobile-link surface. The UI-managed Ed25519 pairing flow and native-client P-256 signer API are not interchangeable formats. Do not silently convert, regenerate, or overwrite an existing identity. Before choosing the final standalone integration path, map the exact iOS app call sites and Go binding implementation to the corresponding host-side pairing flow.
+The current iOS app uses both mechanisms as consecutive stages of one pairing lifecycle; they are not competing mobile-link implementations. The first-time bootstrap tunnel uses a temporary Ed25519 identity embedded in the one-time pairing code. Over that authenticated bootstrap channel, the phone presents the fingerprint of its stable Secure Enclave P-256 device key. The host enrolls that P-256 identity and returns the saved-host lookup record. Subsequent saved connections use the stable P-256 signer via `nativeclient.OpenSaved` and do not reuse the temporary Ed25519 seed.
+
+The exact Swift → Objective-C → gomobile → Go call chain is documented in [`IOS-NATIVE-CONNECTION-FLOW.md`](IOS-NATIVE-CONNECTION-FLOW.md). Do not silently convert, regenerate, or overwrite either key role. In particular, never replace the stable device key with a newly generated key merely because Keychain access failed.
 
 ## Reconnection and retry contract
 
