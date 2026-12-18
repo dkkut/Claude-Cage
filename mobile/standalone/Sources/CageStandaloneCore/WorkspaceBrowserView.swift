@@ -13,6 +13,8 @@ public final class WorkspaceBrowserModel: ObservableObject {
     @Published public var isCreatingProject = false
     @Published public var projectName = ""
     @Published public var isImportingFile = false
+    @Published public var isCreatingFolder = false
+    @Published public var folderName = ""
 
     private let catalog: WorkspaceProjectCatalog?
     private var activeStore: WorkspaceStore?
@@ -63,6 +65,24 @@ public final class WorkspaceBrowserModel: ObservableObject {
             } catch {
                 errorMessage = error.localizedDescription
             }
+        }
+    }
+
+    public func createFolder() {
+        guard let activeStore else { return }
+        let name = folderName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !name.contains("/"), !name.contains("\\"), name != ".", name != ".." else {
+            errorMessage = "Укажите корректное имя папки без символов / и \\."
+            return
+        }
+        let path = currentDirectory.isEmpty ? name : currentDirectory + "/" + name
+        do {
+            try activeStore.createDirectory(path)
+            folderName = ""
+            isCreatingFolder = false
+            try refreshDirectory()
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 
@@ -207,12 +227,21 @@ public struct WorkspaceBrowserView: View {
                         }
                         .accessibilityLabel("Создать проект")
                     } else {
-                        Button {
-                            model.isImportingFile = true
+                        Menu {
+                            Button {
+                                model.isCreatingFolder = true
+                            } label: {
+                                Label("Новая папка", systemImage: "folder.badge.plus")
+                            }
+                            Button {
+                                model.isImportingFile = true
+                            } label: {
+                                Label("Импортировать файл", systemImage: "square.and.arrow.down")
+                            }
                         } label: {
-                            Image(systemName: "square.and.arrow.down")
+                            Image(systemName: "plus")
                         }
-                        .accessibilityLabel("Импортировать файл")
+                        .accessibilityLabel("Добавить в проект")
                     }
                 }
             }
@@ -220,6 +249,11 @@ public struct WorkspaceBrowserView: View {
                 TextField("Название проекта", text: $model.projectName)
                 Button("Создать", action: model.createProject)
                 Button("Отмена", role: .cancel) { model.projectName = "" }
+            }
+            .alert("Новая папка", isPresented: $model.isCreatingFolder) {
+                TextField("Название папки", text: $model.folderName)
+                Button("Создать", action: model.createFolder)
+                Button("Отмена", role: .cancel) { model.folderName = "" }
             }
             .alert("Не удалось выполнить действие", isPresented: Binding(
                 get: { model.errorMessage != nil },
