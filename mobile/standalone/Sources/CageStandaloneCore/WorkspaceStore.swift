@@ -147,14 +147,24 @@ public final class WorkspaceStore: @unchecked Sendable {
         var current = rootURL
         for component in relative {
             current.appendPathComponent(String(component))
-            if fileManager.fileExists(atPath: current.path) {
-                try rejectSymbolicLink(at: current)
-            }
+            try rejectSymbolicLink(at: current)
         }
     }
 
+    /// destinationOfSymbolicLink detects dangling links too; fileExists(atPath:)
+    /// follows links and returns false for a dangling link, which is unsafe here.
     private func rejectSymbolicLink(at url: URL) throws {
-        let values = try url.resourceValues(forKeys: [.isSymbolicLinkKey])
-        if values.isSymbolicLink == true { throw WorkspaceStoreError.symbolicLink }
+        do {
+            _ = try fileManager.destinationOfSymbolicLink(atPath: url.path)
+            throw WorkspaceStoreError.symbolicLink
+        } catch let error as WorkspaceStoreError {
+            throw error
+        } catch let error as NSError {
+            // A missing path is not a link. Do not swallow permission or I/O errors.
+            if error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
+                return
+            }
+            throw error
+        }
     }
 }
