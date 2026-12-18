@@ -18,6 +18,7 @@ public final class WorkspaceBrowserModel: ObservableObject {
     @Published public var isExportingFile = false
     @Published public var exportDocument: WorkspaceExportDocument?
     @Published public var exportFileName = ""
+    @Published public var exportContentType: UTType = .data
     @Published public var isCreatingFolder = false
     @Published public var folderName = ""
     @Published public var isCreatingFile = false
@@ -179,17 +180,34 @@ public final class WorkspaceBrowserModel: ObservableObject {
         guard !item.isDirectory, let activeStore else { return }
         do {
             let data = try activeStore.read(item.path)
-            exportDocument = WorkspaceExportDocument(data: data)
+            exportDocument = WorkspaceExportDocument(data: data, filename: item.name)
             exportFileName = item.name
+            exportContentType = .data
             isExportingFile = true
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
+    public func exportProject(_ project: WorkspaceProject) {
+        guard let catalog else { return }
+        Task {
+            do {
+                let store = try await catalog.workspace(for: project.id)
+                let snapshot = try WorkspaceProjectExportBuilder(store: store).build(projectName: project.name)
+                exportDocument = WorkspaceExportDocument(directory: snapshot)
+                exportFileName = project.name
+                exportContentType = .folder
+                isExportingFile = true
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
     public func finishExport() {
         exportDocument = nil
         exportFileName = ""
+        exportContentType = .data
     }
 
     private static func uniqueFileName(_ name: String, existing: Set<String>) -> String {
@@ -451,7 +469,7 @@ public struct WorkspaceBrowserView: View {
             .fileExporter(
                 isPresented: $model.isExportingFile,
                 document: model.exportDocument,
-                contentType: .data,
+                contentType: model.exportContentType,
                 defaultFilename: model.exportFileName
             ) { result in
                 if case .failure(let error) = result {
@@ -490,6 +508,11 @@ public struct WorkspaceBrowserView: View {
                     model.beginRenameProject(project)
                 } label: {
                     Label("Переименовать", systemImage: "pencil")
+                }
+                Button {
+                    model.exportProject(project)
+                } label: {
+                    Label("Экспортировать проект", systemImage: "square.and.arrow.up")
                 }
             }
             .listRowBackground(theme.paper)
