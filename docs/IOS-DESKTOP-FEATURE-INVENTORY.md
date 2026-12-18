@@ -83,6 +83,8 @@ Never use `implemented` for a screen-only mock, a remote PC feature, or an unver
 
 ## I. Network and account-safety gate
 
+The native pairing and saved-connection call chain is mapped in [`IOS-NATIVE-CONNECTION-FLOW.md`](IOS-NATIVE-CONNECTION-FLOW.md). Existing Go regression coverage and physical-iPhone test gaps are listed in [`IOS-CONNECTION-TEST-COVERAGE.md`](IOS-CONNECTION-TEST-COVERAGE.md).
+
 The standalone port has a separate mandatory transport contract in [`IOS-NETWORK-TUNNEL-AND-ACCOUNT-SAFETY.md`](IOS-NETWORK-TUNNEL-AND-ACCOUNT-SAFETY.md). It documents the existing relay, pairing, peer identity, TLS pinning, saved-room lookup, recovery, authorization, revocation, and credential-redaction invariants. Network/tunnel features cannot be marked implemented until their end-to-end compatibility tests pass. The iOS app must not change Claude session egress, rotate IPs, replay prompts or approvals, or weaken host-side account/project authorization.
 
 ## I. Source references
