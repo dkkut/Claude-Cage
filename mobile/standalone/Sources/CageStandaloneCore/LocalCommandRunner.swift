@@ -58,6 +58,7 @@ public actor LocalCommandRunner {
                   tail [-n N] <файл>  последние N строк (по умолчанию 10)
                   wc <файл>           строки, слова и байты
                   grep <текст> <файл> найти строки по подстроке
+                  find <имя>           найти файлы и папки по имени во всём проекте
                   mkdir <папка>       создать папку
                   touch <файл>        создать пустой файл, не перезаписывая существующий
                   echo <текст...>     вывести текст
@@ -120,6 +121,11 @@ public actor LocalCommandRunner {
                     let candidate = line.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
                     return candidate.contains(needle) ? "\(index + 1):\(line)" : nil
                 }.joined(separator: "\n")
+            case "find":
+                guard values.count == 1, !values[0].isEmpty else {
+                    throw LocalCommandError.invalidArguments("find <имя>")
+                }
+                output = try findEntries(matching: values[0])
             case "mkdir":
                 guard values.count == 1 else { throw LocalCommandError.invalidArguments("mkdir <папка>") }
                 do { try store.createDirectory(resolve(values[0])) }
@@ -148,6 +154,36 @@ public actor LocalCommandRunner {
                 isError: true
             )
         }
+    }
+
+    private func findEntries(matching rawName: String) throws -> String {
+        let needle = rawName.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        var pending = [currentDirectory]
+        var scanned = 0
+        var matches: [String] = []
+        var truncated = false
+
+        while let directory = pending.popLast() {
+            for entry in try store.list(directory) {
+                guard scanned < 5_000 else {
+                    truncated = true
+                    break
+                }
+                scanned += 1
+                if entry.name.folding(options: [.caseInsensitive, .diacriticInsensitive],
+                                      locale: .current).contains(needle) {
+                    matches.append(entry.path + (entry.isDirectory ? "/" : ""))
+                    if matches.count >= 100 {
+                        truncated = true
+                        break
+                    }
+                }
+                if entry.isDirectory { pending.append(entry.path) }
+            }
+            if truncated { break }
+        }
+        if truncated { matches.append("… Поиск ограничен: уточните имя.") }
+        return matches.isEmpty ? "Совпадений нет." : matches.joined(separator: "\n")
     }
 
     private static func lineCommandArguments(_ values: [String], usage: String) throws -> (Int, String) {
