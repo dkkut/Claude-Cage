@@ -165,8 +165,7 @@ public final class WorkspaceBrowserModel: ObservableObject {
 }
 
 /// Initial native file/project browser for the standalone target.
-/// Styling is intentionally restrained until the original desktop design tokens
-/// are migrated; this view is functional, not a visual-parity claim.
+/// Uses shared desktop palette values; full workbench visual parity is not yet claimed.
 public struct WorkspaceBrowserView: View {
     @Environment(\.colorScheme) private var colorScheme
     @StateObject private var model: WorkspaceBrowserModel
