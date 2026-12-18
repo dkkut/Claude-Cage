@@ -98,3 +98,10 @@ The separate Swift package under `mobile/standalone` now contains:
 - XCTest source coverage for path safety, project persistence, editor saves, and external-change conflicts.
 
 The SwiftUI browser is a functional first shell, not yet a visual match for the desktop workbench. A macOS SwiftPM build/test workflow has been added at `.github/workflows/ios-standalone-core.yml`; a successful workflow run has not yet been observed. These sources are not yet integrated into an Xcode application target or the desktop React UI. No SwiftPM/Xcode test run, IPA build, or physical-device validation has been performed. The existing paired iOS app and its Go/Relay/P-256 connection path remain unchanged.
+
+## Standalone application target
+
+- A separate `CageStandalone` iOS application target and shared Xcode scheme now exist in the existing Xcode project. It links the local `mobile/standalone` Swift package and launches the local workspace browser. The original `CageMobile` and `CageMobileBasic` target definitions remain present and are not repurposed.
+- The target uses bundle ID `io.github.dkkut.claude-cage.standalone`, iOS 17 minimum, and an app-private Application Support workspace.
+- Build instructions and scope limits: `docs/IOS-STANDALONE-APP-TARGET.md`.
+- GitHub Actions now also builds the new target for the iOS Simulator SDK. No successful run has been verified yet; do not treat the target as build-validated or IPA-ready.
