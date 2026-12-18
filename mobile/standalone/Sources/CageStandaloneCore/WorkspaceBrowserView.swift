@@ -15,6 +15,9 @@ public final class WorkspaceBrowserModel: ObservableObject {
     @Published public var isRenamingProject = false
     @Published public var renameProjectName = ""
     @Published public var isImportingFile = false
+    @Published public var isExportingFile = false
+    @Published public var exportDocument: WorkspaceExportDocument?
+    @Published public var exportFileName = ""
     @Published public var isCreatingFolder = false
     @Published public var folderName = ""
     @Published public var isCreatingFile = false
@@ -172,6 +175,22 @@ public final class WorkspaceBrowserModel: ObservableObject {
         }
     }
 
+    public func exportFile(_ item: WorkspaceItem) {
+        guard !item.isDirectory, let activeStore else { return }
+        do {
+            let data = try activeStore.read(item.path)
+            exportDocument = WorkspaceExportDocument(data: data)
+            exportFileName = item.name
+            isExportingFile = true
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    public func finishExport() {
+        exportDocument = nil
+        exportFileName = ""
+    }
     private static func uniqueFileName(_ name: String, existing: Set<String>) -> String {
         guard existing.contains(name) else { return name }
         let url = URL(fileURLWithPath: name)
@@ -428,6 +447,17 @@ public struct WorkspaceBrowserView: View {
                     model.errorMessage = error.localizedDescription
                 }
             }
+            .fileExporter(
+                isPresented: $model.isExportingFile,
+                document: model.exportDocument,
+                contentType: .data,
+                defaultFilename: model.exportFileName
+            ) { result in
+                if case .failure(let error) = result {
+                    model.errorMessage = error.localizedDescription
+                }
+                model.finishExport()
+            }
         }
     }
 
@@ -552,6 +582,15 @@ public struct WorkspaceBrowserView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .contextMenu {
+                if !item.isDirectory {
+                    Button {
+                        model.exportFile(item)
+                    } label: {
+                        Label("Экспортировать", systemImage: "square.and.arrow.up")
+                    }
+                }
+            }
             .listRowBackground(theme.paper)
         }
         .scrollContentBackground(.hidden)
