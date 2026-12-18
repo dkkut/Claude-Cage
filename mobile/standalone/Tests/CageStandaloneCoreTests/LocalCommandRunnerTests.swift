@@ -105,6 +105,32 @@ final class LocalCommandRunnerTests: XCTestCase {
         XCTAssertTrue(missingGrep.isError)
     }
 
+    func testFindSearchesNestedNamesWithinProject() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try WorkspaceStore(rootURL: root)
+        try store.createDirectory("Sources")
+        try store.createDirectory("Sources/Models")
+        try store.write(Data("struct User {}".utf8), to: "Sources/Models/UserModel.swift")
+        try store.write(Data("let value = 1".utf8), to: "Sources/main.swift")
+        let runner = LocalCommandRunner(store: store)
+
+        let found = await runner.run("find usermodel")
+        XCTAssertFalse(found.isError)
+        XCTAssertEqual(found.output, "Sources/Models/UserModel.swift")
+        let missing = await runner.run("find absent-file")
+        XCTAssertEqual(missing.output, "Совпадений нет.")
+    }
+
+    func testFindRejectsMissingArgument() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try WorkspaceStore(rootURL: root)
+        let runner = LocalCommandRunner(store: store)
+        let result = await runner.run("find")
+        XCTAssertTrue(result.isError)
+    }
+
     func testTouchNeverOverwritesExistingFile() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
