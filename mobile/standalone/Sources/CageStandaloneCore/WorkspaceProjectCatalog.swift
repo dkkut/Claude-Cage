@@ -45,6 +45,7 @@ public actor WorkspaceProjectCatalog {
         do {
             let data = try store.read(catalogPath)
             self.projects = try JSONDecoder().decode([WorkspaceProject].self, from: data)
+            try validatePersistedProjects(self.projects)
         } catch WorkspaceStoreError.notFound {
             self.projects = []
         }
@@ -132,6 +133,31 @@ public actor WorkspaceProjectCatalog {
         // constructing WorkspaceStore, whose initializer creates missing roots.
         _ = try store.list(expectedPath)
         return try WorkspaceStore(rootURL: store.rootURL.appendingPathComponent(expectedPath, isDirectory: true))
+    }
+
+    /// Rejects corrupt or tampered metadata before it can be used to resolve
+    /// project workspaces. Every persisted project must have a unique identity,
+    /// a unique user-facing name, and its canonical UUID-derived directory.
+    private func validatePersistedProjects(_ values: [WorkspaceProject]) throws {
+        var identifiers = Set<UUID>()
+        var names = Set<String>()
+
+        for project in values {
+            guard identifiers.insert(project.id).inserted else {
+                throw WorkspaceProjectError.invalidProjectPath
+            }
+            let normalizedName = try Self.validateName(project.name)
+            let foldedName = normalizedName.folding(options: [.caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            guard names.insert(foldedName).inserted else {
+                throw WorkspaceProjectError.duplicateName
+            }
+
+            let expectedPath = "projects/" + project.id.uuidString.lowercased()
+            guard project.relativePath == expectedPath else {
+                throw WorkspaceProjectError.invalidProjectPath
+            }
+            _ = try store.list(expectedPath)
+        }
     }
 
     private func persist() throws {
