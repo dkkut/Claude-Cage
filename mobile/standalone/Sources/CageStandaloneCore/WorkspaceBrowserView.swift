@@ -191,6 +191,7 @@ public final class WorkspaceBrowserModel: ObservableObject {
         exportDocument = nil
         exportFileName = ""
     }
+
     private static func uniqueFileName(_ name: String, existing: Set<String>) -> String {
         guard existing.contains(name) else { return name }
         let url = URL(fileURLWithPath: name)
