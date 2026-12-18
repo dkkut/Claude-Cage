@@ -60,6 +60,7 @@ public actor LocalCommandRunner {
                   grep <текст> <файл> найти строки по подстроке
                   find <имя>           найти файлы и папки по имени во всём проекте
                   tree [путь]        показать дерево папок и файлов
+                  du [путь]          оценить объём файлов в папке
                   mkdir <папка>       создать папку
                   touch <файл>        создать пустой файл, не перезаписывая существующий
                   echo <текст...>     вывести текст
@@ -133,6 +134,10 @@ public actor LocalCommandRunner {
                 let root = try resolve(values.first ?? ".")
                 _ = try store.list(root)
                 output = try treeEntries(from: root)
+            case "du":
+                guard values.count <= 1 else { throw LocalCommandError.invalidArguments("du [путь]") }
+                let path = try resolve(values.first ?? ".")
+                output = try diskUsage(at: path)
             case "mkdir":
                 guard values.count == 1 else { throw LocalCommandError.invalidArguments("mkdir <папка>") }
                 do { try store.createDirectory(resolve(values[0])) }
@@ -161,6 +166,55 @@ public actor LocalCommandRunner {
                 isError: true
             )
         }
+    }
+
+    private func diskUsage(at root: String) throws -> String {
+        let maximumEntries = 5_000
+        var pending: [String] = []
+        var totalBytes: Int64 = 0
+        var fileCount = 0
+        var directoryCount = 0
+        var scanned = 0
+        var truncated = false
+
+        if root.isEmpty {
+            pending.append(root)
+            directoryCount = 1
+        } else {
+            let parent = (root as NSString).deletingLastPathComponent
+            let name = (root as NSString).lastPathComponent
+            guard let item = try store.list(parent).first(where: { $0.name == name }) else {
+                throw LocalCommandError.fileNotFound
+            }
+            if item.isDirectory {
+                pending.append(root)
+                directoryCount = 1
+            } else {
+                totalBytes = item.byteCount
+                fileCount = 1
+            }
+        }
+
+        while let directory = pending.popLast() {
+            for item in try store.list(directory) {
+                guard scanned < maximumEntries else {
+                    truncated = true
+                    break
+                }
+                scanned += 1
+                if item.isDirectory {
+                    directoryCount += 1
+                    pending.append(item.path)
+                } else {
+                    fileCount += 1
+                    totalBytes += item.byteCount
+                }
+            }
+            if truncated { break }
+        }
+
+        let suffix = truncated ? "\nОбход ограничен: данные неполные (максимум 5 000 элементов)." : ""
+        return "\(totalBytes) байт; файлов: \(fileCount); папок: \(directoryCount)\(suffix)"
     }
 
     private func treeEntries(from root: String) throws -> String {
