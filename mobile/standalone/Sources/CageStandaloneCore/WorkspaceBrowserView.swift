@@ -1,0 +1,271 @@
+import SwiftUI
+
+@MainActor
+public final class WorkspaceBrowserModel: ObservableObject {
+    @Published public private(set) var projects: [WorkspaceProject] = []
+    @Published public private(set) var items: [WorkspaceItem] = []
+    @Published public private(set) var selectedProject: WorkspaceProject?
+    @Published public private(set) var currentDirectory = ""
+    @Published public var document: WorkspaceDocumentBuffer?
+    @Published public var isEditorPresented = false
+    @Published public var errorMessage: String?
+    @Published public var isCreatingProject = false
+    @Published public var projectName = ""
+
+    private let catalog: WorkspaceProjectCatalog
+    private var activeStore: WorkspaceStore?
+    private var activeEditor: WorkspaceDocumentEditor?
+
+    public init(rootURL: URL) throws {
+        catalog = try WorkspaceProjectCatalog(rootURL: rootURL)
+        Task { await reloadProjects() }
+    }
+
+    public func reloadProjects() async {
+        projects = await catalog.allProjects()
+    }
+
+    public func createProject() {
+        let name = projectName
+        Task {
+            do {
+                _ = try await catalog.createProject(name: name)
+                projectName = ""
+                isCreatingProject = false
+                await reloadProjects()
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    public func openProject(_ project: WorkspaceProject) {
+        Task {
+            do {
+                let store = try await catalog.workspace(for: project.id)
+                activeStore = store
+                activeEditor = WorkspaceDocumentEditor(store: store)
+                _ = try await catalog.markOpened(id: project.id)
+                selectedProject = project
+                currentDirectory = ""
+                try refreshDirectory()
+                await reloadProjects()
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    public func openDirectory(_ item: WorkspaceItem) {
+        guard item.isDirectory else { return }
+        currentDirectory = item.path
+        do { try refreshDirectory() }
+        catch { errorMessage = error.localizedDescription }
+    }
+
+    public func goBack() {
+        guard selectedProject != nil else { return }
+        if currentDirectory.isEmpty {
+            selectedProject = nil
+            activeStore = nil
+            activeEditor = nil
+            items = []
+            return
+        }
+        currentDirectory = (currentDirectory as NSString).deletingLastPathComponent
+        if currentDirectory == "." { currentDirectory = "" }
+        do { try refreshDirectory() }
+        catch { errorMessage = error.localizedDescription }
+    }
+
+    public func openDocument(_ item: WorkspaceItem) {
+        guard !item.isDirectory, let activeEditor else { return }
+        Task {
+            do {
+                document = try await activeEditor.open(item.path)
+                isEditorPresented = true
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    public func saveDocument() {
+        guard let document, let activeEditor else { return }
+        Task {
+            do {
+                self.document = try await activeEditor.save(document)
+                isEditorPresented = false
+                try refreshDirectory()
+            } catch WorkspaceEditorError.concurrentModification {
+                errorMessage = "Файл изменился после открытия. Сохранение остановлено, чтобы не затереть внешние изменения."
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    public func updateDocumentText(_ text: String) {
+        guard var document else { return }
+        document.replaceText(text)
+        self.document = document
+    }
+
+    private func refreshDirectory() throws {
+        guard let activeStore else { return }
+        items = try activeStore.list(currentDirectory)
+    }
+}
+
+/// Initial native file/project browser for the standalone target.
+/// Styling is intentionally restrained until the original desktop design tokens
+/// are migrated; this view is functional, not a visual-parity claim.
+public struct WorkspaceBrowserView: View {
+    @StateObject private var model: WorkspaceBrowserModel
+
+    public init(rootURL: URL) throws {
+        _model = StateObject(wrappedValue: try WorkspaceBrowserModel(rootURL: rootURL))
+    }
+
+    public var body: some View {
+        NavigationStack {
+            Group {
+                if let project = model.selectedProject {
+                    fileList(project: project)
+                } else {
+                    projectList
+                }
+            }
+            .navigationTitle(model.selectedProject?.name ?? "Проекты")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    if model.selectedProject != nil {
+                        Button(action: model.goBack) {
+                            Label("Назад", systemImage: "chevron.left")
+                        }
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    if model.selectedProject == nil {
+                        Button {
+                            model.isCreatingProject = true
+                        } label: {
+                            Image(systemName: "plus")
+                        }
+                        .accessibilityLabel("Создать проект")
+                    }
+                }
+            }
+            .alert("Новый проект", isPresented: $model.isCreatingProject) {
+                TextField("Название проекта", text: $model.projectName)
+                Button("Создать", action: model.createProject)
+                Button("Отмена", role: .cancel) { model.projectName = "" }
+            }
+            .alert("Не удалось выполнить действие", isPresented: Binding(
+                get: { model.errorMessage != nil },
+                set: { if !$0 { model.errorMessage = nil } }
+            )) {
+                Button("ОК", role: .cancel) { model.errorMessage = nil }
+            } message: {
+                Text(model.errorMessage ?? "")
+            }
+            .sheet(isPresented: $model.isEditorPresented) {
+                documentEditor
+            }
+        }
+    }
+
+    private var projectList: some View {
+        List(model.projects) { project in
+            Button {
+                model.openProject(project)
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "folder.fill")
+                        .foregroundStyle(.tint)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(project.name)
+                            .foregroundStyle(.primary)
+                        Text(project.lastOpenedAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Ещё не открывался")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .overlay {
+            if model.projects.isEmpty {
+                ContentUnavailableView("Нет проектов", systemImage: "folder",
+                                       description: Text("Создайте первый локальный проект."))
+            }
+        }
+    }
+
+    private func fileList(project: WorkspaceProject) -> some View {
+        List(model.items) { item in
+            Button {
+                if item.isDirectory { model.openDirectory(item) }
+                else { model.openDocument(item) }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: item.isDirectory ? "folder.fill" : "doc.text")
+                        .foregroundStyle(item.isDirectory ? .tint : .secondary)
+                    Text(item.name)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Spacer()
+                    if item.isDirectory {
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    } else {
+                        Text(ByteCountFormatter.string(fromByteCount: item.byteCount, countStyle: .file))
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .overlay {
+            if model.items.isEmpty {
+                ContentUnavailableView("Папка пуста", systemImage: "folder",
+                                       description: Text("В этой директории пока нет файлов."))
+            }
+        }
+    }
+
+    private var documentEditor: some View {
+        NavigationStack {
+            Group {
+                if let document = model.document {
+                    TextEditor(text: Binding(
+                        get: { model.document?.text ?? document.text },
+                        set: { model.updateDocumentText($0) }
+                    ))
+                    .font(.system(.body, design: .monospaced))
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                }
+            }
+            .navigationTitle(model.document?.path.components(separatedBy: "/").last ?? "Редактор")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Закрыть") { model.isEditorPresented = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Сохранить", action: model.saveDocument)
+                        .disabled(!(model.document?.isDirty ?? false))
+                }
+            }
+        }
+    }
+}
