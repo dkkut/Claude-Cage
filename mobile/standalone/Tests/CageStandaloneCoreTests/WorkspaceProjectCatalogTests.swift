@@ -118,4 +118,17 @@ final class WorkspaceProjectCatalogTests: XCTestCase {
         }
     }
 
+
+    func testMissingProjectDirectoryIsNotTreatedAsEmptyCatalog() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let catalog = try WorkspaceProjectCatalog(rootURL: root)
+        let project = try await catalog.createProject(name: "Keep me")
+        try FileManager.default.removeItem(at: root.appendingPathComponent(project.relativePath))
+
+        XCTAssertThrowsError(try WorkspaceProjectCatalog(rootURL: root)) { error in
+            XCTAssertEqual(error as? WorkspaceStoreError, .notFound)
+        }
+    }
+
 }
