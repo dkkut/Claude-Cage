@@ -1,0 +1,59 @@
+import XCTest
+@testable import CageStandaloneCore
+
+final class WorkspaceStoreTests: XCTestCase {
+    func testCreateWriteReadListAndDeleteWithinWorkspace() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try WorkspaceStore(rootURL: root)
+        try store.createDirectory("project")
+        try store.write(Data("hello".utf8), to: "project/notes.txt")
+        XCTAssertEqual(try store.read("project/notes.txt"), Data("hello".utf8))
+        let items = try store.list("project")
+        XCTAssertEqual(items.map(\.name), ["notes.txt"])
+        XCTAssertFalse(items[0].isDirectory)
+        try store.delete("project/notes.txt")
+        XCTAssertThrowsError(try store.read("project/notes.txt"))
+    }
+
+    func testRejectsTraversalAbsolutePathsAndEmptyComponents() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try WorkspaceStore(rootURL: root)
+        for path in ["../outside", "a/../../outside", "/etc/passwd", "a//b", "./secret", "a/.."] {
+            XCTAssertThrowsError(try store.read(path), "accepted unsafe path: \(path)")
+        }
+    }
+
+    func testRejectsSymbolicLinkEscape() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let outside = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: outside)
+        }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        try Data("secret".utf8).write(to: outside.appendingPathComponent("secret.txt"))
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("escape"), withDestinationURL: outside)
+        let store = try WorkspaceStore(rootURL: root)
+        XCTAssertThrowsError(try store.read("escape/secret.txt"))
+        XCTAssertThrowsError(try store.list(""), "root listing must reject symbolic-link entries")
+    }
+
+    func testEnforcesReadAndWriteSizeLimit() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try WorkspaceStore(rootURL: root, maximumReadBytes: 4)
+        XCTAssertThrowsError(try store.write(Data("12345".utf8), to: "large.txt"))
+        try Data("12345".utf8).write(to: root.appendingPathComponent("large.txt"))
+        XCTAssertThrowsError(try store.read("large.txt"))
+    }
+
+    func testCannotDeleteWorkspaceRoot() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try WorkspaceStore(rootURL: root)
+        XCTAssertThrowsError(try store.delete(""))
+    }
+}
