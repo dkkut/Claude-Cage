@@ -99,13 +99,8 @@ public final class WorkspaceBrowserModel: ObservableObject {
             return
         }
         do {
-            let existing = Set(try activeStore.list(currentDirectory).map(\.name))
-            guard !existing.contains(where: { $0.localizedCaseInsensitiveCompare(name) == .orderedSame }) else {
-                errorMessage = "Файл с таким именем уже существует."
-                return
-            }
             let path = currentDirectory.isEmpty ? name : currentDirectory + "/" + name
-            try activeStore.write(Data(), to: path)
+            try activeStore.createFileIfAbsent(path)
             fileName = ""
             isCreatingFile = false
             try refreshDirectory()
