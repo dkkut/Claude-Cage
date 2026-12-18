@@ -86,3 +86,13 @@ These constraints must be visible in the product and capability matrix; they mus
 - [ ] Native iOS adapters.
 - [ ] Feature parity implementation and tests.
 - [ ] Signed IPA build and device validation.
+
+## 7. Additive standalone-core progress (source-level only)
+
+The separate Swift package under `mobile/standalone` now contains:
+- `WorkspaceStore`: app-container-only file operations, traversal and symlink rejection, and bounded reads/writes.
+- `WorkspaceProjectCatalog`: UUID-backed project directories, persistent metadata, rename and last-opened tracking. It intentionally does not delete projects.
+- `WorkspaceDocumentEditor`: UTF-8 text buffers with optimistic concurrency checks. Saving compares the exact original bytes to the current file before writing; an external modification produces a conflict instead of a silent overwrite. Binary files are rejected rather than lossy-decoded.
+- XCTest source coverage for path safety, project persistence, editor saves, and external-change conflicts.
+
+These sources are not yet integrated into the existing Xcode application targets or desktop React UI. No SwiftPM/Xcode test run, IPA build, or physical-device validation has been performed. The existing paired iOS app and its Go/Relay/P-256 connection path remain unchanged.
