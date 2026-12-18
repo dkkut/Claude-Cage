@@ -305,6 +305,13 @@ public struct WorkspaceBrowserView: View {
     @StateObject private var model: WorkspaceBrowserModel
 
     private var theme: CageDesignTokens { CageDesignTokens(colorScheme: colorScheme) }
+    private var visibleProjects: [WorkspaceProject] {
+        let query = model.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return model.projects }
+        return model.projects.filter {
+            $0.name.localizedCaseInsensitiveContains(query)
+        }
+    }
 
     public init(rootURL: URL) {
         _model = StateObject(wrappedValue: WorkspaceBrowserModel(rootURL: rootURL))
@@ -421,7 +428,7 @@ public struct WorkspaceBrowserView: View {
     }
 
     private var projectList: some View {
-        List(model.projects) { project in
+        List(visibleProjects) { project in
             Button {
                 model.openProject(project)
             } label: {
@@ -455,9 +462,14 @@ public struct WorkspaceBrowserView: View {
         .scrollContentBackground(.hidden)
         .background(theme.paper)
         .overlay {
-            if model.projects.isEmpty {
-                ContentUnavailableView("Нет проектов", systemImage: "folder",
-                                       description: Text("Создайте первый локальный проект."))
+            if visibleProjects.isEmpty {
+                ContentUnavailableView(
+                    model.searchText.isEmpty ? "Нет проектов" : "Проекты не найдены",
+                    systemImage: "folder",
+                    description: Text(model.searchText.isEmpty
+                        ? "Создайте первый локальный проект."
+                        : "Измените поисковый запрос.")
+                )
             }
         }
     }
