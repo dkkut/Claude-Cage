@@ -96,7 +96,8 @@ public actor LocalCommandRunner {
                 do { data = try store.read(resolve(path)) }
                 catch WorkspaceStoreError.notFound { throw LocalCommandError.fileNotFound }
                 guard let text = String(data: data, encoding: .utf8) else { throw LocalCommandError.notUTF8Text }
-                let lines = text.components(separatedBy: .newlines)
+                var lines = text.isEmpty ? [] : text.components(separatedBy: .newlines)
+                if text.hasSuffix("\n"), !lines.isEmpty { lines.removeLast() }
                 let selected = command == "head" ? Array(lines.prefix(count)) : Array(lines.suffix(count))
                 output = selected.joined(separator: "\n")
             case "wc":
@@ -105,9 +106,9 @@ public actor LocalCommandRunner {
                 do { data = try store.read(resolve(values[0])) }
                 catch WorkspaceStoreError.notFound { throw LocalCommandError.fileNotFound }
                 guard let text = String(data: data, encoding: .utf8) else { throw LocalCommandError.notUTF8Text }
-                let lines = text.isEmpty ? 0 : text.components(separatedBy: .newlines).count - (text.hasSuffix("\n") ? 1 : 0)
+                let lineCount = text.isEmpty ? 0 : text.components(separatedBy: .newlines).count - (text.hasSuffix("\n") ? 1 : 0)
                 let words = text.split(whereSeparator: \.isWhitespace).count
-                output = "\(lines) строк, \(words) слов, \(data.count) байт"
+                output = "\(lineCount) строк, \(words) слов, \(data.count) байт"
             case "grep":
                 guard values.count == 2, !values[0].isEmpty else {
                     throw LocalCommandError.invalidArguments("grep <текст> <файл>")
