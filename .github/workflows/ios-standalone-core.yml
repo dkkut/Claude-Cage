@@ -11,6 +11,7 @@ on:
   pull_request:
     paths:
       - "mobile/standalone/**"
+      - "mobile/ios/CageMobile.xcodeproj/**"
       - ".github/workflows/ios-standalone-core.yml"
   workflow_dispatch:
 
