@@ -81,6 +81,10 @@ Never use `implemented` for a screen-only mock, a remote PC feature, or an unver
 5. Migrate session, terminal, approval, and plugin workflows against real local APIs.
 6. Build on Xcode CI, run unit tests, then validate on a physical iPhone.
 
+## I. Network and account-safety gate
+
+The standalone port has a separate mandatory transport contract in [`IOS-NETWORK-TUNNEL-AND-ACCOUNT-SAFETY.md`](IOS-NETWORK-TUNNEL-AND-ACCOUNT-SAFETY.md). It documents the existing relay, pairing, peer identity, TLS pinning, saved-room lookup, recovery, authorization, revocation, and credential-redaction invariants. Network/tunnel features cannot be marked implemented until their end-to-end compatibility tests pass. The iOS app must not change Claude session egress, rotate IPs, replay prompts or approvals, or weaken host-side account/project authorization.
+
 ## I. Source references
 
 - `mobile/README.md` — documents current pairing-based phone product and build flow.
@@ -91,3 +95,6 @@ Never use `implemented` for a screen-only mock, a remote PC feature, or an unver
 - `ui/src/terminal-stream.mjs` — terminal output stream protocol and reconnect/replay behavior.
 - `ui/src/guest-system-picker.jsx` — guest OS state via `/api/environment/guest-systems`.
 - `cmd/cage/main.go` — desktop Go runtime entrypoint and subsystem dependencies.
+- `internal/mobilelink/pair.go`, `internal/mobilelink/nativeclient/client.go`, `internal/workbench/mobile_pair.go`, `internal/relay/server.go`, `internal/workbench/websocket.go` — pairing, native signer, enrolled phone lifecycle, opaque relay, and WebSocket origin checks.
+- `cmd/cage-mobile-link/README.md` — native-client API, saved connection lifecycle, device revocation, and end-to-end test command.
+- `docs/IOS-NETWORK-TUNNEL-AND-ACCOUNT-SAFETY.md` — mandatory network, tunnel, identity, retry, and Claude-account safety contract.
