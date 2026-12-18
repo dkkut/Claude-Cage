@@ -153,3 +153,6 @@ No desktop runtime or existing mobile pairing code was changed by this audit. No
 - The project browser exposes project-name filtering and project-wide file/content search. Selecting a content result opens the existing conflict-aware editor.
 - Added XCTest source coverage for nested content matches, filename matches, empty queries, oversized-file skips, and bounded result/entry counts.
 - This is local workspace search only; it is not a replacement for the desktop global search/indexing subsystem. Tests and UI compilation have not yet been verified on Xcode/Apple SDK.
+
+- Search rechecks actual file byte counts after reading, so a file that grows between directory enumeration and reading cannot bypass the configured 1 MiB search ceiling.
+- Catalog initialization now distinguishes a missing catalog file (a new/empty workspace) from an existing catalog that references a missing project directory. Corrupt records propagate an error instead of being silently presented as an empty project list; a regression test covers this case.
