@@ -10,7 +10,7 @@ final class LocalCommandRunnerTests: XCTestCase {
 
         let help = await runner.run("help")
         XCTAssertFalse(help.isError)
-        XCTAssertTrue(help.output.contains("Ограниченная локальная консоль") == false)
+        XCTAssertTrue(help.output.contains("ограниченная локальная консоль Cage"))
         XCTAssertTrue(help.output.contains("mkdir"))
 
         let mkdir = await runner.run("mkdir Sources")
