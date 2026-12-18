@@ -181,6 +181,39 @@ final class LocalCommandRunnerTests: XCTestCase {
         XCTAssertTrue(result.isError)
     }
 
+    func testDiskUsageCountsNestedFilesAndDirectories() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try WorkspaceStore(rootURL: root)
+        try store.createDirectory("Sources")
+        try store.createDirectory("Sources/Models")
+        try store.write(Data("12345".utf8), to: "Sources/Models/User.swift")
+        try store.write(Data("abc".utf8), to: "Sources/main.swift")
+        let runner = LocalCommandRunner(store: store)
+
+        let projectUsage = await runner.run("du")
+        let scopedUsage = await runner.run("du Sources/Models")
+        let fileUsage = await runner.run("du Sources/main.swift")
+        XCTAssertFalse(projectUsage.isError)
+        XCTAssertTrue(projectUsage.output.contains("8 байт"))
+        XCTAssertTrue(projectUsage.output.contains("файлов: 2"))
+        XCTAssertTrue(projectUsage.output.contains("папок: 3"))
+        XCTAssertTrue(scopedUsage.output.contains("5 байт"))
+        XCTAssertTrue(scopedUsage.output.contains("файлов: 1"))
+        XCTAssertTrue(fileUsage.output.contains("3 байт"))
+    }
+
+    func testDiskUsageRejectsMissingPathAndExtraArguments() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try WorkspaceStore(rootURL: root)
+        let runner = LocalCommandRunner(store: store)
+        let missing = await runner.run("du missing")
+        let extra = await runner.run("du one two")
+        XCTAssertTrue(missing.isError)
+        XCTAssertTrue(extra.isError)
+    }
+
     func testTouchNeverOverwritesExistingFile() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
