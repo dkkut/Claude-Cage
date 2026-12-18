@@ -125,3 +125,13 @@ The SwiftUI browser is a functional first shell, not yet a visual match for the 
 - [ ] Validate that runtime using production storage, cancellation, app lifecycle, resource bounds, and Xcode/device tests.
 
 No desktop runtime or existing mobile pairing code was changed by this audit. No WASM prototype, root Go iOS build, Xcode build, simulator/device run, or IPA build has been verified.
+
+
+## Standalone credential storage foundation
+
+- Added `StandaloneCredentialVault`, a separate Keychain generic-password namespace for the standalone target.
+- Stored values are opaque `Data`; items use `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, so they are not iCloud-synchronized and are unavailable while the device is locked.
+- Supports set/replace, read, and idempotent remove. Identifiers are validated and service namespaces are isolated.
+- Added XCTest source coverage for missing values, binary data round-trip, replacement, idempotent removal, invalid identifiers, and service isolation.
+- This vault does not read or migrate the existing paired-client device key, relay lookup capability, host trust record, browser cookies, or Claude credentials. No authentication UI or provider login has been wired to it yet.
+- Tests have been added to the package but have not been executed in Xcode/SwiftPM in this environment. No IPA/device validation is claimed.
