@@ -177,7 +177,8 @@ final class LocalCommandRunnerTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let store = try WorkspaceStore(rootURL: root)
         let runner = LocalCommandRunner(store: store)
-        XCTAssertTrue((await runner.run("tree one two")).isError)
+        let result = await runner.run("tree one two")
+        XCTAssertTrue(result.isError)
     }
 
     func testTouchNeverOverwritesExistingFile() async throws {
