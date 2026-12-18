@@ -6,6 +6,7 @@ on:
       - ios-standalone-port
     paths:
       - "mobile/standalone/**"
+      - "mobile/ios/CageMobile.xcodeproj/**"
       - ".github/workflows/ios-standalone-core.yml"
   pull_request:
     paths:
