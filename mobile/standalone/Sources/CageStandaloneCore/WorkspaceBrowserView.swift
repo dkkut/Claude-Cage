@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 @MainActor
 public final class WorkspaceBrowserModel: ObservableObject {
