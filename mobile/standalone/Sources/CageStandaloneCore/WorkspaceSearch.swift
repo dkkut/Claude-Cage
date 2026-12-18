@@ -86,6 +86,12 @@ public struct WorkspaceSearch: Sendable {
                 }
 
                 let data = try store.read(entry.path)
+                // Metadata may have changed between list() and read(); enforce
+                // the byte ceiling against the bytes actually returned as well.
+                guard data.count <= maximumFileBytes else {
+                    skippedLarge += 1
+                    continue
+                }
                 guard let text = String(data: data, encoding: .utf8) else { continue }
                 for (offset, line) in text.components(separatedBy: .newlines).enumerated() {
                     let foldedLine = line.folding(options: [.caseInsensitive, .diacriticInsensitive],
