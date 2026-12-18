@@ -28,7 +28,7 @@ This inventory is grounded in the current repository source. It deliberately sep
 
 | Feature | Source evidence | iOS work |
 |---|---|---|
-| Workspace/project selection and recovery | `workspace-sidebar.jsx`, `project-dialog.jsx`, `project-recovery.jsx` | Native app-sandbox project catalog supports create, rename, recency ordering, and scoped workspace access; project rename is exposed in the iOS project-list context menu. Files document picker and security-scoped access are used for imports |
+| Workspace/project selection and recovery | `workspace-sidebar.jsx`, `project-dialog.jsx`, `project-recovery.jsx` | Native app-sandbox project catalog supports create, rename, recency ordering, and scoped workspace access; project rename is exposed in the iOS project-list context menu. Files document picker imports files into the sandbox; individual project files can be exported through the native iOS document exporter. Project/archive export and full desktop transfer parity remain unimplemented |
 | Upload/download/file transfer | `file-transfer.js`, `browser-uploads.jsx`, `browser-downloads.jsx` | Native document picker, share sheet, progress, background transfer where supported |
 | Browser tabs/address bar/history/favorites/cookies | `browser-address-bar.jsx`, `browser-settings.jsx`, `browser-history.jsx`, `browser-favorites.jsx`, `browser-cookies.jsx` | WKWebView adapter; extension, cookie, popup, download, and authentication parity require separate tests |
 | Browser extensions | `browser-extensions.jsx` | Do not assume desktop extension APIs exist in WKWebView; document compatible subset |
