@@ -97,9 +97,12 @@ final class LocalCommandRunnerTests: XCTestCase {
         let store = try WorkspaceStore(rootURL: root)
         let runner = LocalCommandRunner(store: store)
 
-        XCTAssertTrue((await runner.run("head -n 0 missing.txt")).isError)
-        XCTAssertTrue((await runner.run("tail -n 1001 missing.txt")).isError)
-        XCTAssertTrue((await runner.run("grep word missing.txt")).isError)
+        let invalidHead = await runner.run("head -n 0 missing.txt")
+        let invalidTail = await runner.run("tail -n 1001 missing.txt")
+        let missingGrep = await runner.run("grep word missing.txt")
+        XCTAssertTrue(invalidHead.isError)
+        XCTAssertTrue(invalidTail.isError)
+        XCTAssertTrue(missingGrep.isError)
     }
 
     func testTouchNeverOverwritesExistingFile() async throws {
