@@ -54,6 +54,7 @@ final class WorkspaceStoreTests: XCTestCase {
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
         let store = try WorkspaceStore(rootURL: root)
         XCTAssertThrowsError(try store.write(Data("must-not-escape".utf8), to: "dangling.txt"))
+        XCTAssertThrowsError(try store.createFileIfAbsent("dangling.txt"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: outside.path))
     }
 
