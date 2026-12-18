@@ -42,13 +42,17 @@ public actor WorkspaceProjectCatalog {
             try store.createDirectory("projects")
         }
 
+        let catalogData: Data
         do {
-            let data = try store.read(catalogPath)
-            self.projects = try JSONDecoder().decode([WorkspaceProject].self, from: data)
-            try validatePersistedProjects(self.projects)
+            catalogData = try store.read(catalogPath)
         } catch WorkspaceStoreError.notFound {
             self.projects = []
+            return
         }
+
+        let loadedProjects = try JSONDecoder().decode([WorkspaceProject].self, from: catalogData)
+        try validatePersistedProjects(loadedProjects)
+        self.projects = loadedProjects
     }
 
     public func allProjects() -> [WorkspaceProject] {
