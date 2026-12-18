@@ -25,6 +25,10 @@ final class CapabilityTests: XCTestCase {
             InitialCapabilityPolicy.capability(for: .containers)?.status,
             .blockedOnStockIOS
         )
+        XCTAssertEqual(
+            InitialCapabilityPolicy.capability(for: .terminal)?.status,
+            .platformLimited
+        )
     }
 
     func testUnknownFutureCapabilityCannotBeSilentlyMarkedAvailable() {
